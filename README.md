@@ -1,0 +1,116 @@
+# AI Slop Detector — Chrome Extension
+
+A privacy-first Chrome extension that detects AI-generated text on any website,
+using **your own local LLM server**. Nothing you read ever leaves your machine —
+text is checked by a model you run yourself.
+
+Powered by the [`distil-labs/ai-slop-detector-gguf`](https://huggingface.co/distil-labs/ai-slop-detector-gguf)
+fine-tune (Gemma 3 270M), a small purpose-trained model that answers
+`ai_generated` or `human_written`.
+
+![Page scan in action](docs/screenshot-page-scan.png)
+
+## Features
+
+- **Automatic page scanning** — every website you visit is scanned; passages
+  likely written by AI get a red line on the left, human-written ones a green
+  line. Hover any line for the verdict.
+- **Right-click check** — select any text on any page, right-click →
+  "Detect if AI-generated", get an instant verdict.
+- **Toolbar toggle** — click the extension icon to turn automatic scanning
+  on (green) or off (red) with one tap.
+- **Dynamic content support** — a `MutationObserver` picks up lazy-loaded
+  articles, infinite feeds, and SPA content; long pages are checked in
+  successive passes until complete.
+- **Bring your own server** — works with any OpenAI-compatible API
+  (Open WebUI, Ollama, vLLM, llama.cpp). No accounts, no telemetry, no API
+  costs.
+
+## Screenshots
+
+| Page scan | Toolbar popup |
+|---|---|
+| ![Page scan](docs/screenshot-page-scan.png) | ![Popup toggle](docs/screenshot-popup.png) |
+
+| Settings |
+|---|
+| ![Options](docs/screenshot-options.png) |
+
+## Install
+
+1. Clone or download this repository.
+2. Open `chrome://extensions` in Chrome and enable **Developer mode**.
+3. Click **Load unpacked** and select this folder.
+4. Open the extension's **Options** page and configure your server:
+
+   | Field | Example |
+   |---|---|
+   | Server base URL | `http://localhost:11434` (Ollama) or `http://localhost:3001/api` (Open WebUI) |
+   | API key | Leave empty if your server has no auth |
+   | Model name | `hf.co/distil-labs/ai-slop-detector_gguf:latest` |
+
+5. Click **Test connection** — it verifies your server and lists the models
+   it exposes, so you can copy the exact model name.
+
+## Running the model
+
+### Ollama
+
+```bash
+ollama run hf.co/distil-labs/ai-slop-detector_gguf
+```
+
+Then point the extension at `http://localhost:11434` with model name
+`hf.co/distil-labs/ai-slop-detector_gguf`.
+
+### Open WebUI
+
+Add the model as an OpenAI-compatible connection, then use
+`http://<host>:3001/api` as the base URL (the `/api` suffix tells the
+extension to use Open WebUI's endpoint style).
+
+### vLLM / llama.cpp
+
+```bash
+# vLLM
+vllm serve "distil-labs/distil-ai-slop-detector-gemma" --port 8000
+
+# llama.cpp (GGUF)
+./llama-server --hf-repo smcleod/distil-ai-slop-detector-gemma-Q8_0-GGUF \
+  --hf-file distil-ai-slop-detector-gemma-q8_0.gguf --port 8000
+```
+
+Use `http://localhost:8000` as the base URL.
+
+## How it works
+
+- A **content script** collects text blocks (paragraphs, list items,
+  headings, quotes) from every page and sends them to your server one at
+  a time, via the background worker.
+- The **background worker** builds a classification prompt matching the
+  model's fine-tuning format and calls your server's
+  `/v1/chat/completions` (or `/api/chat/completions` for Open WebUI).
+- Verdicts are shown as thin colored lines: **red = likely AI**,
+  **green = likely human**. Click the badge to clear highlights.
+- The toolbar popup toggles automatic scanning; the icon badge shows
+  ON/OFF at a glance.
+
+## Settings
+
+| Setting | Default | Notes |
+|---|---|---|
+| Auto-scan pages | on | Toggle via popup or Options |
+| Max blocks per pass | 100 | Long pages continue automatically |
+| Minimum paragraph length | 300 chars | Below this, results get unreliable |
+
+## Honesty notes
+
+- No detector can *prove* authorship. Treat results as "worth a closer
+  look", not verdicts. Short or heavily humanized text is hard for any
+  tool, including this one.
+- The fine-tune is small (270M params) by design — fast and private, but
+  less accurate than large commercial detectors.
+
+## License
+
+MIT

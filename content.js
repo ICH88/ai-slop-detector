@@ -1,0 +1,208 @@
+// AI Slop Detector — content script.
+// Automatically scans text blocks on every page, checks each block
+// against the configured LLM server (via the background worker), and
+// highlights blocks flagged as AI-generated. Shows a badge with counts.
+
+const DEFAULTS = {
+  baseUrl: "http://localhost:8000",
+  apiKey: "",
+  model: "hf.co/distil-labs/ai-slop-detector_gguf:latest",
+  autoScan: true,
+  maxBlocks: 100,
+  minChars: 300
+};
+
+let checked = 0;
+let flagged = 0;
+let badgeEl = null;
+const doneTexts = new Set(); // dedupe identical blocks
+
+// After an extension reload, old pages keep running this script but
+// its chrome.* connections are dead. Detect that and go quiet.
+let contextAlive = true;
+
+function getSettings() {
+  return new Promise((resolve) => {
+    try {
+      chrome.storage.local.get(DEFAULTS, (cfg) => {
+        resolve(cfg && !chrome.runtime.lastError ? cfg : DEFAULTS);
+      });
+    } catch (e) {
+      contextAlive = false;
+      resolve(DEFAULTS);
+    }
+  });
+}
+
+function delay(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+// Collect candidate text blocks from the page.
+function collectBlocks() {
+  const blocks = [];
+  const seen = new Set();
+  const selector = "p, li, h1, h2, h3, h4, td, blockquote";
+  const nodes = document.querySelectorAll(selector);
+  for (const el of nodes) {
+    // Skip our own badge/tooltips and hidden elements.
+    if (el.closest("#slop-badge") || el.closest("#slop-detector-ui")) continue;
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden") continue;
+    const text = (el.innerText || "").trim();
+    if (text.length < DEFAULTS.minChars || text.length > 6000) continue;
+    const key = text.toLowerCase().replace(/\s+/g, " ").slice(0, 200);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    blocks.push({ el, text });
+  }
+  return blocks;
+}
+
+function highlight(el, verdict) {
+  const ai = verdict.includes("AI");
+  // Thin accent line on the left only; no background tint.
+  const color = ai ? "229,83,61" : "61,165,74"; // red for AI, green for human
+  el.style.borderLeft = "3px solid rgba(" + color + ",0.8)";
+  el.setAttribute("data-slop-verdict", verdict.split("\n")[0]);
+  el.title = ai ? "Flagged: likely AI-generated" : "Checked: likely human";
+}
+
+function ensureBadge() {
+  if (badgeEl) return badgeEl;
+  badgeEl = document.createElement("div");
+  badgeEl.id = "slop-badge";
+  badgeEl.style.cssText =
+    "position:fixed;bottom:12px;right:12px;z-index:2147483647;" +
+    "background:#222;color:#eee;font:13px system-ui,sans-serif;" +
+    "padding:8px 14px;border-radius:20px;cursor:pointer;" +
+    "box-shadow:0 2px 8px rgba(0,0,0,.4);";
+  badgeEl.title = "Click to clear highlights";
+  document.documentElement.appendChild(badgeEl);
+  badgeEl.addEventListener("click", () => {
+    document.querySelectorAll("[data-slop-verdict]").forEach((el) => {
+      el.style.borderLeft = "";
+      el.removeAttribute("data-slop-verdict");
+      el.removeAttribute("title");
+    });
+    badgeEl.textContent = "Slop Detector: highlights cleared";
+    setTimeout(() => { badgeEl.remove(); badgeEl = null; }, 3000);
+  });
+  return badgeEl;
+}
+
+function updateBadge() {
+  const b = ensureBadge();
+  b.textContent = flagged === 0 && checked > 0
+    ? "Slop Detector: " + checked + " checked, 0 flagged ✔"
+    : "Slop Detector: " + checked + " checked, " + flagged + " flagged ⚠";
+}
+
+// Toolbar popup toggle: apply immediately and update the page badge.
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === "toggleScan") {
+    const b = ensureBadge();
+    if (msg.on) {
+      b.style.display = "";
+      scheduleScan(300);
+      sendResponse({ ok: true });
+    } else {
+      // Clear existing highlights and hide the badge.
+      document.querySelectorAll("[data-slop-verdict]").forEach((el) => {
+        el.style.borderLeft = "";
+        el.removeAttribute("data-slop-verdict");
+        el.removeAttribute("title");
+      });
+      b.style.display = "none";
+      sendResponse({ ok: true });
+    }
+  }
+  return false;
+});
+
+async function scan() {
+  if (!contextAlive) return;
+  const cfg = await getSettings();
+  if (!contextAlive) return;
+  if (!cfg.autoScan) return;
+  if (badgeEl && badgeEl.style.display === "none") return; // toggled off
+  // Don't scan while an alert dialog from the manual detector is up.
+  const blocks = collectBlocks();
+  const limit = Math.max(1, Math.min(cfg.maxBlocks || 25, 100));
+  const todo = blocks.slice(0, limit);
+  if (todo.length === 0) return;
+
+  const b = ensureBadge();
+  b.textContent = "Slop Detector: scanning 0/" + todo.length + " ...";
+
+  for (const { el, text } of todo) {
+    const key = text.toLowerCase().slice(0, 200);
+    if (doneTexts.has(key)) continue;
+    doneTexts.add(key);
+
+    try {
+      const resp = await chrome.runtime.sendMessage({ type: "detect", text });
+      if (resp && resp.ok) {
+        checked++;
+        if (resp.verdict.includes("AI-generated")) flagged++;
+        highlight(el, resp.verdict);
+        b.textContent = "Slop Detector: scanning " + checked + "/" + todo.length + " ...";
+      }
+    } catch (e) {
+      // "Extension context invalidated" = extension was reloaded while
+      // this page was open. Stop quietly; a page reload will restore.
+      if (/invalidated/i.test(String(e))) {
+        contextAlive = false;
+        if (badgeEl) badgeEl.remove();
+        break;
+      }
+      // Other errors (server unreachable etc.) — show once and stop.
+      b.textContent = "Slop Detector: error — " + String(e).slice(0, 80);
+      break;
+    }
+    await delay(150); // gentle rate limit
+  }
+  updateBadge();
+}
+
+// Initial scan shortly after load, debounced rescans when the page
+// content changes, and follow-up passes when long pages have blocks
+// left over from the per-pass limit.
+const MAX_SCANS = 30;
+let scans = 0;
+let rescanTimer = null;
+let scanPending = false;
+
+function scheduleScan(waitMs) {
+  if (scans >= MAX_SCANS || scanPending) return;
+  scanPending = true;
+  setTimeout(async () => {
+    scans++;
+    scanPending = false;
+    await scan();
+    // Long pages: if blocks remain unchecked, keep going.
+    const cfg = await getSettings();
+    const remaining = collectBlocks().filter((b) => !doneTexts.has(b.text.toLowerCase().slice(0, 200)));
+    if (cfg.autoScan && contextAlive && remaining.length > 0) {
+      scheduleScan(800);
+    }
+  }, waitMs);
+}
+
+window.addEventListener("load", () => scheduleScan(1500));
+
+const observer = new MutationObserver(() => {
+  if (rescanTimer) clearTimeout(rescanTimer);
+  rescanTimer = setTimeout(() => scheduleScan(500), 4000);
+});
+observer.observe(document.documentElement, {
+  childList: true,
+  subtree: true
+});
+
+// Respect setting changes live: if autoScan is off, hide badge.
+getSettings().then((cfg) => {
+  if (contextAlive && !cfg.autoScan && badgeEl) {
+    badgeEl.style.display = "none";
+  }
+});
