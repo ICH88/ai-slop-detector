@@ -247,7 +247,20 @@ async function detect(text, cfg) {
   }
 
   const data = await resp.json();
-  const raw = data.choices?.[0]?.message?.content ?? "";
+  // Debug: log the full response structure so we can see where the
+  // model's answer actually lives (different servers put it in
+  // different fields). Remove once the field mapping is confirmed.
+  console.log("[slop-detector] raw response:", JSON.stringify(data).slice(0, 500));
+  // Extract the model's answer. Different servers and model families
+  // put the text in different fields:
+  //   - Standard OpenAI: choices[0].message.content
+  //   - Qwen / reasoning models: choices[0].message.reasoning_content
+  //     (content may be empty while the real answer is in reasoning)
+  //   - Some servers: choices[0].text
+  // Try content first, then fall back to other known fields.
+  const choice = data.choices?.[0];
+  const msg = choice?.message || {};
+  const raw = msg.content || msg.reasoning_content || msg.thinking || choice?.text || "";
   // Return both the parsed verdict AND the raw model response so the
   // content script can show the actual answer in tooltips.
   return { verdict: formatVerdict(raw), raw };
