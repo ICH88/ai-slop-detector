@@ -5,7 +5,8 @@ const DEFAULTS = {
   autoScan: true,
   maxBlocks: 25,
   minChars: 50,
-  highlightStyle: "line"
+  highlightStyle: "line",
+  aiOnly: false
 };
 
 // Normalize a base URL: strip trailing slashes and any accidental
@@ -53,6 +54,7 @@ function load() {
     document.getElementById("maxBlocks").value = cfg.maxBlocks;
     document.getElementById("minChars").value = cfg.minChars;
     document.getElementById("highlightStyle").value = cfg.highlightStyle || "line";
+    document.getElementById("aiOnly").checked = !!cfg.aiOnly;
   });
 }
 
@@ -64,7 +66,8 @@ function save() {
     autoScan: document.getElementById("autoScan").checked,
     maxBlocks: Math.min(100, Math.max(1, Number(document.getElementById("maxBlocks").value) || 25)),
     minChars: Math.min(1000, Math.max(10, Number(document.getElementById("minChars").value) || 50)),
-    highlightStyle: document.getElementById("highlightStyle").value
+    highlightStyle: document.getElementById("highlightStyle").value,
+    aiOnly: document.getElementById("aiOnly").checked
   };
   storageSet(cfg, () => {
     document.getElementById("status").textContent = "Saved.";

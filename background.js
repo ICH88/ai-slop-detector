@@ -10,7 +10,8 @@ const DEFAULTS = {
   autoScan: true,
   maxBlocks: 25,
   minChars: 50,
-  highlightStyle: "line"
+  highlightStyle: "line",
+  aiOnly: false
 };
 
 // Prompts modeled on the distil-labs model card so the server's chat

@@ -10,7 +10,8 @@ const DEFAULTS = {
   autoScan: true,
   maxBlocks: 25,
   minChars: 50,
-  highlightStyle: "line"
+  highlightStyle: "line",
+  aiOnly: false
 };
 
 let checked = 0;
@@ -84,7 +85,8 @@ const STYLES = {
   },
   // Least intrusive: a tiny marker icon in the margin, no styling of
   // the text itself. Uses a data attribute + CSS ::before pseudo-element
-  // so no extra DOM nodes are inserted into the page.
+  // so no extra DOM nodes are inserted into the page. List items get
+  // extra left padding so the icon lands beside the bullet, not on it.
   icon: (el, rgb, ai) => {
     ensureIconStyles();
     el.setAttribute("data-slop-icon", rgb);
@@ -92,11 +94,21 @@ const STYLES = {
     // if it isn't already positioned (safe, non-destructive).
     const pos = window.getComputedStyle(el).position;
     if (pos === "static") el.style.position = "relative";
+    // Bullet/list items: shift the icon further left so it doesn't
+    // overlap the bullet marker.
+    const tag = el.tagName.toLowerCase();
+    const isList = tag === "li" || el.closest("ul, ol");
+    if (isList) {
+      el.style.paddingLeft = "1.6em";
+      el.setAttribute("data-slop-list", "1");
+    }
   }
 };
 
-function highlight(el, verdict, style) {
+function highlight(el, verdict, style, aiOnly) {
   const ai = verdict.includes("AI");
+  // "AI only" mode: skip highlighting human-written blocks entirely.
+  if (aiOnly && !ai) return;
   const rgb = ai ? "229,83,61" : "61,165,74"; // red for AI, green for human
   const apply = STYLES[style] || STYLES.line;
   apply(el, rgb, ai);
@@ -121,6 +133,10 @@ function ensureIconStyles() {
     "  opacity: 0.8;" +
     "  pointer-events: none;" +
     "}" +
+    // List items: push the icon further out so it clears the bullet.
+    "[data-slop-icon][data-slop-list]::before {" +
+    "  margin-left: -2.6em;" +
+    "}" +
     "[data-slop-icon='61,165,74']::before {" +
     "  content: '\u2713';" + /* check mark for human */
     "  color: rgb(61,165,74);" +
@@ -144,7 +160,9 @@ function clearHighlights() {
     el.style.backgroundColor = "";
     el.style.outline = "";
     el.style.borderRadius = "";
+    el.style.paddingLeft = "";
     el.removeAttribute("data-slop-icon");
+    el.removeAttribute("data-slop-list");
     el.removeAttribute("data-slop-verdict");
     el.removeAttribute("data-slop-style");
     el.removeAttribute("title");
@@ -228,7 +246,7 @@ async function scan() {
         checked++;
         passDone++;
         if (resp.verdict.includes("AI-generated")) flagged++;
-        highlight(el, resp.verdict, cfg.highlightStyle);
+        highlight(el, resp.verdict, cfg.highlightStyle, cfg.aiOnly);
         // Per-pass progress: never shows checked > total.
         b.textContent = "Slop Detector: scanning " + passDone + "/" + todo.length + " ...";
       }
