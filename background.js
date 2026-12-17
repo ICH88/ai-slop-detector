@@ -32,11 +32,18 @@ const SYSTEM_PROMPT =
 // trained on (ai_generated / human_written), so ANY model configured
 // in settings — the GGUF fine-tune or a general-purpose model like
 // GPT, Claude, Gemini, Llama — answers in a consistent, parseable
-// format. formatVerdict() also understands natural-language answers
-// from models that ignore the instruction.
+// format. The instruction is strict: exactly one label, nothing else.
+// "undetermined" is offered as an explicit third option so unsure
+// models don't force a wrong binary guess (the fine-tune will simply
+// pick one of the two labels, as trained). formatVerdict() also
+// understands natural-language answers from models that ignore the
+// instruction.
 const buildUserPrompt = (text) =>
-  "Classify the following text as ai_generated or human_written. " +
-  "Answer with only one of those two labels.\n\n" + text;
+  "Classify the following text as exactly one of: ai_generated, human_written, or undetermined.\n" +
+  "- ai_generated: the text shows signs of AI generation\n" +
+  "- human_written: the text reads as genuinely human\n" +
+  "- undetermined: you cannot tell with reasonable confidence\n" +
+  "Reply with ONLY that single label — no explanation, no punctuation, nothing else.\n\n" + text;
 
 function truncate(text, maxChars = 6000) {
   if (text.length <= maxChars) return text;
