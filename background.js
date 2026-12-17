@@ -279,24 +279,30 @@ async function detect(text, cfg) {
     // Prefer the visible answer in `content`. Fall back to the legacy
     // `choices[0].text` field for older completion APIs.
     let raw = msg.content || choice?.text || "";
+    // Capture the model's REASONING (the "why") separately from the
+    // answer. Reasoning models expose it in `reasoning_content` or
+    // `thinking`; some servers put the explanation in `content` after
+    // the label. We keep whatever reasoning text exists so it can be
+    // surfaced in tooltips / popups.
+    const reasoning = (msg.reasoning_content || msg.thinking || "").trim();
     // If `content` is empty (server streamed the answer into the
     // reasoning field, or the answer is buried in the trace), scan the
     // thinking text for the LAST classification label. The model's
     // conclusion is at the end of its reasoning, so we take the last
     // occurrence of any of the three labels.
     if (!raw.trim()) {
-      const think = msg.reasoning_content || msg.thinking || "";
-      const labels = [...think.matchAll(/(ai_generated|human_written|undetermined)/gi)];
+      const labels = [...reasoning.matchAll(/(ai_generated|human_written|undetermined)/gi)];
       if (labels.length) raw = labels[labels.length - 1][0];
     }
-    return raw;
+    return { raw, reasoning };
   }
 
   // Single attempt: thinking enabled, generous token budget.
-  let raw = await ask(buildUserPrompt(truncate(text)));
-  // Return both the parsed verdict AND the raw model response so the
-  // content script can show the actual answer in tooltips.
-  return { verdict: formatVerdict(raw), raw };
+  const { raw, reasoning } = await ask(buildUserPrompt(truncate(text)));
+  // Return the parsed verdict, the raw model answer, AND the model's
+  // reasoning so the content script can show the "why" in tooltips and
+  // the right-click popup can show it too.
+  return { verdict: formatVerdict(raw), raw, reasoning };
 }
 
 // Show a result page in a new tab — always works, no page permissions needed.
@@ -349,7 +355,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg && msg.type === "detect") {
     getSettings().then((cfg) => {
       detect(msg.text, cfg)
-        .then((result) => sendResponse({ ok: true, verdict: result.verdict, raw: result.raw }))
+        .then((result) => sendResponse({ ok: true, verdict: result.verdict, raw: result.raw, reasoning: result.reasoning }))
         .catch((e) => sendResponse({ ok: false, error: String(e) }));
     });
     return true; // async response
@@ -379,9 +385,14 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   let result;
   try {
     const r = await detect(text, cfg);
-    // Show the verdict plus the raw model response so the user can
-    // see exactly what the model said (useful for debugging).
+    // Show the verdict, the raw model answer, AND the model's reasoning
+    // (the "why" behind the decision) so the user can see exactly how
+    // it reached this conclusion. Reasoning models (e.g. Qwen) expose
+    // a thinking trace; we surface it when present.
     result = r.verdict + "\n\nModel said: " + r.raw;
+    if (r.reasoning && r.reasoning.trim()) {
+      result += "\n\nReasoning:\n" + r.reasoning.trim();
+    }
   } catch (e) {
     result = "⚠️ " + e.message +
       "\n\nCheck the extension settings — server URL, API key, model name.";

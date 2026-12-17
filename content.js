@@ -247,7 +247,7 @@ const STYLES = {
   }
 };
 
-function highlight(el, verdict, style, aiOnly) {
+function highlight(el, verdict, style, aiOnly, reasoning) {
   const ai = verdict.includes("AI");
   const unclear = verdict.includes("Unclear") || verdict.includes("❓");
   // "AI only" mode: skip highlighting human-written blocks entirely.
@@ -259,14 +259,23 @@ function highlight(el, verdict, style, aiOnly) {
   apply(el, rgb, ai);
   el.setAttribute("data-slop-verdict", verdict.split("\n")[0]);
   el.setAttribute("data-slop-style", style || "line");
-  // Tooltip shows just the verdict (the raw model response is no
-  // longer appended — it was useful for debugging but clutters the
-  // hover text).
-  el.title = ai
+  // Tooltip shows the verdict PLUS the model's reasoning (the "why"
+  // behind the decision). Reasoning models (e.g. Qwen) expose a
+  // thinking trace; when present we append it so the user can see
+  // exactly how the model reached this conclusion on hover.
+  const base = ai
     ? "Flagged: likely AI-generated"
     : unclear
       ? "Unclear: model could not determine"
       : "Checked: likely human";
+  if (reasoning && reasoning.trim()) {
+    // Collapse whitespace so the tooltip stays readable, and cap the
+    // length so very long traces don't create huge tooltips.
+    const why = reasoning.trim().replace(/\s+/g, " ").slice(0, 600);
+    el.title = base + "\n\nWhy: " + why;
+  } else {
+    el.title = base;
+  }
 }
 
 // Inject the stylesheet that renders the margin-icon style. Added once,
@@ -475,12 +484,13 @@ async function scan() {
       const resp = await chrome.runtime.sendMessage({ type: "detect", text: passage });
       if (resp && resp.ok) {
         // Apply the verdict to EVERY block in the passage — the model
-        // classified the whole passage as one unit.
+        // classified the whole passage as one unit. Pass the model's
+        // reasoning through so each block's tooltip can show the "why".
         for (const bl of chunk.blocks) {
           blocksScanned++;
           if (resp.verdict.includes("AI-generated")) flagged++;
           else if (resp.verdict.includes("Unclear")) unclear++;
-          highlight(bl.el, resp.verdict, cfg.highlightStyle, cfg.aiOnly);
+          highlight(bl.el, resp.verdict, cfg.highlightStyle, cfg.aiOnly, resp.reasoning);
         }
         passDone++;
         // Per-pass progress: shows passages completed out of total.
