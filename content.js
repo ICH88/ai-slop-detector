@@ -165,6 +165,15 @@ async function scan() {
     await delay(150); // gentle rate limit
   }
   updateBadge();
+
+  // Long pages: if blocks remain unchecked after this pass (per-pass
+  // limit reached), schedule a follow-up pass from here so the chain
+  // never dies between passes.
+  const cfg2 = await getSettings();
+  const remaining = collectBlocks(cfg2.minChars).filter((b) => !doneTexts.has(b.text.toLowerCase().slice(0, 200)));
+  if (cfg2.autoScan && contextAlive && remaining.length > 0 && scans < MAX_SCANS) {
+    scheduleScan(800);
+  }
 }
 
 // Initial scan shortly after load, debounced rescans when the page
@@ -176,18 +185,17 @@ let rescanTimer = null;
 let scanPending = false;
 
 function scheduleScan(waitMs) {
-  if (scans >= MAX_SCANS || scanPending) return;
+  if (scans >= MAX_SCANS) return;
+  if (scanPending) {
+    // A scan is already queued/running; just make sure another will
+    // follow once it finishes (scan() re-schedules when blocks remain).
+    return;
+  }
   scanPending = true;
   setTimeout(async () => {
     scans++;
     scanPending = false;
-    await scan();
-    // Long pages: if blocks remain unchecked, keep going.
-    const cfg = await getSettings();
-    const remaining = collectBlocks(cfg.minChars).filter((b) => !doneTexts.has(b.text.toLowerCase().slice(0, 200)));
-    if (cfg.autoScan && contextAlive && remaining.length > 0) {
-      scheduleScan(800);
-    }
+    await scan(); // scan() handles follow-up scheduling itself
   }, waitMs);
 }
 
