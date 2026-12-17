@@ -94,27 +94,33 @@ const STYLES = {
     const tag = el.tagName.toLowerCase();
     const isList = tag === "li" || el.closest("ul, ol");
     if (isList) {
-      // Anchor to the list so the icon can sit outside the whole list
-      // box without moving anything. The list gets position:relative
-      // only if it isn't already positioned (no layout impact).
+      // Place the icon just OUTSIDE the list, to the left of the
+      // bullet, vertically aligned with the item's text. The ::before
+      // is attached to the <li>; we anchor it to the relative <ul> and
+      // set both x and y from measured geometry so it lands beside the
+      // bullet, not above it. No DOM nodes are added; text never moves.
       const list = el.closest("ul, ol") || el;
       const listPos = window.getComputedStyle(list).position;
       if (listPos === "static") list.style.position = "relative";
-      // Place the icon just OUTSIDE the list, to the left of the
-      // bullet. The ::before is attached to the <li> but absolutely
-      // positioned against the relative <ul>, so x is relative to the
-      // list's left edge. The bullet sits at (li.left - list.left);
-      // put the icon a bit further left of that.
       const listRect = list.getBoundingClientRect();
       const liRect = el.getBoundingClientRect();
+      // Bullet x: the <li> box's left edge is where the marker renders.
       const bulletOffset = Math.max(0, liRect.left - listRect.left);
-      // Icon width (~11px) + gap (~5px); place just left of the bullet.
+      // Icon x: a bit further left of the bullet (icon width + gap).
       const iconX = bulletOffset - 16;
-      // Clamp so the icon never goes off the left edge of the viewport.
-      const clamped = Math.max(2 - (listRect.left - window.scrollX), iconX);
-      // The ::before is attached to the <li>, but absolutely positioned
-      // against the relative <ul>. Set the x on the li via custom prop.
-      el.style.setProperty("--slop-x", String(Math.round(clamped * 10) / 10));
+      // Icon y: align with the first line of the item's text. Find the
+      // text's top via a range on the first text node.
+      let iconY = 0;
+      if (el.firstChild && el.firstChild.nodeType === Node.TEXT_NODE) {
+        const r = document.createRange();
+        r.setStart(el.firstChild, 0);
+        r.setEnd(el.firstChild, 1);
+        iconY = r.getBoundingClientRect().top - listRect.top;
+      }
+      // Clamp x so the icon never leaves the viewport.
+      const clampedX = Math.max(2 - (listRect.left - window.scrollX), iconX);
+      el.style.setProperty("--slop-x", String(Math.round(clampedX * 10) / 10));
+      el.style.setProperty("--slop-y", String(Math.round(iconY * 10) / 10));
       // The icon is positioned relative to the LIST, so mark it.
       el.setAttribute("data-slop-icon-anchor", "list");
     } else {
@@ -164,14 +170,13 @@ function ensureIconStyles() {
     "  color: rgb(229,83,61);" +
     "}" +
     // List items: icon anchored to the list, placed just left of the
-    // bullet using the measured --slop-x custom property. The ::before
-    // is attached to the <li> but positioned against the relative list.
-    // NOTE: an absolutely positioned ::before on the li is positioned
-    // relative to the nearest positioned ancestor — the <ul> we made
-    // relative — so --slop-x is measured from the list's left edge.
+    // bullet and vertically aligned with the item's text, using the
+    // measured --slop-x / --slop-y custom properties. The ::before is
+    // attached to the <li> but positioned against the relative <ul>.
     "[data-slop-icon-anchor]::before {" +
     "  position: absolute;" +
     "  left: calc(1px * var(--slop-x, 0));" +
+    "  top: calc(1px * var(--slop-y, 0));" +
     "  font-size: 0.85em;" +
     "  opacity: 0.8;" +
     "  pointer-events: none;" +
@@ -202,6 +207,7 @@ function clearHighlights() {
     el.removeAttribute("data-slop-icon");
     el.removeAttribute("data-slop-icon-anchor");
     el.style.removeProperty("--slop-x");
+    el.style.removeProperty("--slop-y");
     // If we made the parent list relative for icon anchoring, undo it.
     const list = el.closest("ul, ol");
     if (list && list.style.position === "relative" && !list.getAttribute("data-slop-icon-anchor")) {
