@@ -38,10 +38,30 @@ fine-tune (Gemma 3 270M), a small purpose-trained model that answers
 
 ## Install
 
+### Easiest: download the release zip
+
+1. Go to the [releases page](https://github.com/ICH88/ai-slop-detector/releases)
+   and download `ai-slop-detector-vX.Y.Z.zip` from the latest release.
+2. Unzip it — you get an `ai-slop-detector` folder.
+3. Open `chrome://extensions` in Chrome and enable **Developer mode**
+   (toggle in the top-right corner).
+4. Click **Load unpacked** and select the unzipped `ai-slop-detector` folder.
+
+> Chrome can only install extensions from the Web Store or via
+> "Load unpacked" — there is no one-click URL install for extensions
+> outside the Store, so the zip + Load unpacked is the standard method.
+
+### Or: clone the repository
+
 1. Clone or download this repository.
 2. Open `chrome://extensions` in Chrome and enable **Developer mode**.
 3. Click **Load unpacked** and select this folder.
-4. Open the extension's **Options** page and configure your server:
+
+### Then: configure your server
+
+4. Open the extension's **Options** page (right-click the icon →
+   Options, or click the wrench/settings icon on the extensions page)
+   and set:
 
    | Field | Example |
    |---|---|
