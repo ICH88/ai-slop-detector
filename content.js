@@ -81,6 +81,17 @@ const STYLES = {
   outline: (el, rgb) => {
     el.style.outline = "2px solid rgba(" + rgb + ",0.8)";
     el.style.borderRadius = "3px";
+  },
+  // Least intrusive: a tiny marker icon in the margin, no styling of
+  // the text itself. Uses a data attribute + CSS ::before pseudo-element
+  // so no extra DOM nodes are inserted into the page.
+  icon: (el, rgb, ai) => {
+    ensureIconStyles();
+    el.setAttribute("data-slop-icon", rgb);
+    // Icons need a positioning context; make the element relative only
+    // if it isn't already positioned (safe, non-destructive).
+    const pos = window.getComputedStyle(el).position;
+    if (pos === "static") el.style.position = "relative";
   }
 };
 
@@ -88,10 +99,37 @@ function highlight(el, verdict, style) {
   const ai = verdict.includes("AI");
   const rgb = ai ? "229,83,61" : "61,165,74"; // red for AI, green for human
   const apply = STYLES[style] || STYLES.line;
-  apply(el, rgb);
+  apply(el, rgb, ai);
   el.setAttribute("data-slop-verdict", verdict.split("\n")[0]);
   el.setAttribute("data-slop-style", style || "line");
   el.title = ai ? "Flagged: likely AI-generated" : "Checked: likely human";
+}
+
+// Inject the stylesheet that renders the margin-icon style. Added once,
+// lazily, only when that style is first used.
+function ensureIconStyles() {
+  if (document.getElementById("slop-icon-styles")) return;
+  const st = document.createElement("style");
+  st.id = "slop-icon-styles";
+  // Use actual Unicode characters directly (no CSS escapes, which are
+  // error-prone in generated strings).
+  st.textContent =
+    "[data-slop-icon]::before {" +
+    "  position: absolute;" +
+    "  margin-left: -1.4em;" +
+    "  font-size: 0.85em;" +
+    "  opacity: 0.8;" +
+    "  pointer-events: none;" +
+    "}" +
+    "[data-slop-icon='61,165,74']::before {" +
+    "  content: '\u2713';" + /* check mark for human */
+    "  color: rgb(61,165,74);" +
+    "}" +
+    "[data-slop-icon='229,83,61']::before {" +
+    "  content: '\u26A0';" + /* warning sign for AI */
+    "  color: rgb(229,83,61);" +
+    "}";
+  document.documentElement.appendChild(st);
 }
 
 // Remove any highlighting we applied, regardless of style.
@@ -106,6 +144,7 @@ function clearHighlights() {
     el.style.backgroundColor = "";
     el.style.outline = "";
     el.style.borderRadius = "";
+    el.removeAttribute("data-slop-icon");
     el.removeAttribute("data-slop-verdict");
     el.removeAttribute("data-slop-style");
     el.removeAttribute("title");
