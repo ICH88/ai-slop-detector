@@ -215,8 +215,8 @@ Use `http://localhost:8000` as the base URL.
 | Setting | Default | Notes |
 |---|---|---|
 | Auto-scan pages | on | Toggle via popup or Options |
-| Max blocks per pass | 25 | Long pages continue automatically in follow-up passes |
-| Minimum paragraph length | 200 chars | Adjustable from 10–1000; avoids flagging short snippets |
+| Max passages per pass | 25 | A grouped passage (several blocks sent as one request) counts as one; long pages continue automatically in follow-up passes |
+| Minimum passage length | 200 chars | Adjustable from 10–1000; applies to the whole grouped passage (short list items group into a scannable passage) |
 | Highlight style | line (colored left border) | Options: line, underline (thin 1px), background tint, outline, margin icon — red = AI, green = human, grey = undetermined in all |
 | AI only | off | When on, only AI-flagged paragraphs get highlighted; human ones stay untouched |
 

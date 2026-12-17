@@ -41,13 +41,38 @@ function delay(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-// Collect candidate text blocks from the page. The minimum length is
-// taken from the user's saved setting (minChars), not the hardcoded
-// default, so smaller values in Options actually take effect.
-function collectBlocks(minChars) {
+// Collect candidate text blocks from the page. NO minimum-length
+// filter here anymore — that threshold now applies to the WHOLE
+// passage (see scan()), so short blocks like list items can still be
+// scanned when they group with neighbors into a long enough passage.
+// Only trivially tiny fragments (< 20 chars) and absurdly long blocks
+// (> 6000) are skipped at collection time.
+//
+// Each block also records its "root": the container that owns it.
+// The passage grouper cuts when two blocks have different roots, so
+// content from different comments / posts / articles never bleeds
+// into one passage. Root resolution, in order:
+//   1. Nearest semantic separator ancestor (article/section/aside/
+//      nav/header/footer/main) — generic pages.
+//   2. Nearest discussion-post container (GitHub/Stack-Overflow/
+//      Discord-style comment bodies) — discussion pages where every
+//      post is a separate author's text that must stay separate.
+//   3. <body> as the fallback.
+function collectBlocks() {
   const blocks = [];
   const seen = new Set();
   const selector = "p, li, h1, h2, h3, h4, td, blockquote";
+  // Generic semantic separators.
+  const SEPARATORS = "article, section, aside, nav, header, footer, main";
+  // Discussion-post containers: one per comment/post. The class
+  // fragments are chosen to match GitHub (markdown-body, react-issue-
+  // comment), Stack Overflow (answer, question-summary), and common
+  // chat UIs (message, post, comment) without being so generic that
+  // they match navigation chrome.
+  const POST_CONTAINERS =
+    ".markdown-body, [class*='react-issue-comment'], [class*='IssueCommentContent'], " +
+    "[class*='timelineElement'], [class*='comment'], [class*='post'], " +
+    "[class*='message'], [class*='answer'], [class*='question-summary']";
   const nodes = document.querySelectorAll(selector);
   for (const el of nodes) {
     // Skip our own badge/tooltips and hidden elements.
@@ -55,13 +80,88 @@ function collectBlocks(minChars) {
     const style = window.getComputedStyle(el);
     if (style.display === "none" || style.visibility === "hidden") continue;
     const text = (el.innerText || "").trim();
-    if (text.length < (minChars || DEFAULTS.minChars) || text.length > 6000) continue;
+    if (text.length < 20 || text.length > 6000) continue;
     const key = text.toLowerCase().replace(/\s+/g, " ").slice(0, 200);
     if (seen.has(key)) continue;
     seen.add(key);
-    blocks.push({ el, text });
+    // Root = nearest post container > nearest semantic separator > body.
+    // Use the POST container as the root when present so each comment
+    // forms its own passage; otherwise fall back to separators/body.
+    const post = el.closest(POST_CONTAINERS);
+    const root = post || el.closest(SEPARATORS) || document.body;
+    blocks.push({ el, text, root });
   }
   return blocks;
+}
+
+// Combine consecutive blocks into larger passages so the model gets
+// more context per request — better accuracy, fewer round-trips.
+//
+// Strategy: walk the blocks in DOM order and group neighbors that
+// are vertically close together AND live in the same root container.
+// A group is cut when:
+//   - the combined text would exceed maxChars (the passage budget), OR
+//   - the vertical gap between two blocks is large (different section /
+//     sidebar / column), OR
+//   - the two blocks belong to DIFFERENT root containers (e.g. two
+//     separate comments on a GitHub issue, an article vs. a sidebar).
+//     This is the key fix for discussion pages: each comment body is
+//     its own container, so comments never bleed into one passage.
+//
+// We do NOT require identical parentElement (real pages wrap text in
+// nested divs/lists, which would prevent all grouping) — the root
+// container check is the right granularity.
+//
+// Each chunk keeps its member blocks so the verdict can be applied
+// to every element in the group. Single blocks that can't be grouped
+// (e.g. isolated headings) still form their own chunk.
+function groupIntoPassages(blocks, maxChars = 4000) {
+  const chunks = [];
+  let current = null;
+
+  // Vertical gap (px) between two blocks beyond which we treat them
+  // as separate passages. Two paragraphs in the same article are
+  // usually within ~120px; a new section or sidebar can be far away.
+  const MAX_GAP = 250;
+
+  function flush() {
+    if (current && current.blocks.length) {
+      chunks.push(current);
+      current = null;
+    }
+  }
+
+  for (const b of blocks) {
+    const rect = b.el.getBoundingClientRect();
+
+    if (!current) {
+      // Start a new chunk with this block.
+      current = { blocks: [b], chars: b.text.length, root: b.root, lastBottom: rect.bottom };
+      continue;
+    }
+
+    const prev = current.blocks[current.blocks.length - 1];
+    const prevRect = prev.el.getBoundingClientRect();
+    const gap = rect.top - prevRect.bottom;
+
+    // Cut if: adding this block would blow the passage budget, the
+    // vertical gap is too large, or the blocks live in different root
+    // containers (different comments / sections / sidebars).
+    const wouldExceed = current.chars + b.text.length > maxChars;
+    const bigGap = gap > MAX_GAP;
+    const differentSection = b.root !== current.root;
+
+    if (wouldExceed || bigGap || differentSection) {
+      flush();
+      current = { blocks: [b], chars: b.text.length, root: b.root, lastBottom: rect.bottom };
+    } else {
+      current.blocks.push(b);
+      current.chars += b.text.length;
+      current.lastBottom = rect.bottom;
+    }
+  }
+  flush();
+  return chunks;
 }
 
 // Visual styles for verdicts. Each entry applies the given CSS to the
@@ -290,10 +390,11 @@ function ensureBadge() {
 
 function updateBadge() {
   const b = ensureBadge();
-  // Only show AI-flagged items in the badge — the user cares about
-  // what's flagged as AI, not the full scan statistics.
+  // Always show the total checked count, plus the AI-flagged count
+  // when there are any. This way the badge is informative in both
+  // cases: "N checked, M AI flagged" or "N checked, 0 flagged".
   if (flagged > 0) {
-    b.textContent = "Slop Detector: " + flagged + " AI flagged \u2757";
+    b.textContent = "Slop Detector: " + checked + " checked, " + flagged + " AI flagged \u2757";
   } else if (checked > 0) {
     b.textContent = "Slop Detector: " + checked + " checked, 0 flagged \u2714";
   }
@@ -324,36 +425,66 @@ async function scan() {
   if (!cfg.autoScan) return;
   if (badgeEl && badgeEl.style.display === "none") return; // toggled off
   // Don't scan while an alert dialog from the manual detector is up.
-  const blocks = collectBlocks(cfg.minChars);
+  const blocks = collectBlocks();
   const limit = Math.max(1, Math.min(cfg.maxBlocks || 100, 100));
   // Take only blocks that haven't been checked yet, so follow-up passes
   // advance past already-done blocks instead of re-skipping the same first N.
-  const todo = blocks
-    .filter((b) => !doneTexts.has(b.text.toLowerCase().replace(/\s+/g, " ").slice(0, 200)))
+  const fresh = blocks
+    .filter((b) => !doneTexts.has(b.text.toLowerCase().replace(/\s+/g, " ").slice(0, 200)));
+
+  // Group fresh blocks into passages (multiple blocks -> one request).
+  // The per-pass limit counts PASSAGES (model requests), not blocks, so
+  // one passage of 10 blocks costs 1 against the limit — a grouped
+  // passage is sent as one unit and never split by the limit.
+  const passages = groupIntoPassages(fresh);
+  // The minimum-length setting (minChars) applies to the WHOLE passage,
+  // not to individual blocks: a passage is only worth classifying if
+  // its combined text is long enough. Short blocks (list items, small
+  // paragraphs) that group into a long passage now get scanned, while
+  // an isolated short block on its own is skipped.
+  const minPassage = cfg.minChars || DEFAULTS.minChars;
+  const todo = passages
+    .filter((p) => p.chars >= minPassage)
     .slice(0, limit);
+  // Each passage may contain already-checked blocks (mixed chunk); we
+  // only send the passage if it has at least one fresh block, and we
+  // mark ALL its blocks done after sending so we don't resend.
   if (todo.length === 0) return;
 
   const b = ensureBadge();
-  b.textContent = "Slop Detector: scanning 0/" + todo.length + " ...";
-  let passDone = 0; // progress within THIS pass only
+  // Progress counts PASSAGES (requests), not blocks — the badge shows
+  // "scanning X/Y passages" where Y is the number of model requests
+  // in this pass, and X increments once per completed request.
+  b.textContent = "Slop Detector: scanning 0/" + todo.length + " passages ...";
+  let passDone = 0; // passages completed within THIS pass only
+  let blocksScanned = 0; // total blocks checked so far (across passes)
 
-  for (const { el, text } of todo) {
-    // Same normalization as collectBlocks, so follow-up passes can
-    // reliably tell which blocks are already done.
-    const key = text.toLowerCase().replace(/\s+/g, " ").slice(0, 200);
-    if (doneTexts.has(key)) continue;
-    doneTexts.add(key);
+  for (const chunk of todo) {
+    // Combine the member blocks' text into one passage for the model.
+    // Blocks are separated by a blank line so the model can see the
+    // paragraph structure.
+    const passage = chunk.blocks.map((bl) => bl.text).join("\n\n");
+
+    // Mark every member block as done (dedupe key per block) so
+    // follow-up passes don't re-send this passage.
+    const keys = chunk.blocks.map((bl) => bl.text.toLowerCase().replace(/\s+/g, " ").slice(0, 200));
+    if (keys.every((k) => doneTexts.has(k))) continue; // already fully done
+    keys.forEach((k) => doneTexts.add(k));
 
     try {
-      const resp = await chrome.runtime.sendMessage({ type: "detect", text });
+      const resp = await chrome.runtime.sendMessage({ type: "detect", text: passage });
       if (resp && resp.ok) {
-        checked++;
+        // Apply the verdict to EVERY block in the passage — the model
+        // classified the whole passage as one unit.
+        for (const bl of chunk.blocks) {
+          blocksScanned++;
+          if (resp.verdict.includes("AI-generated")) flagged++;
+          else if (resp.verdict.includes("Unclear")) unclear++;
+          highlight(bl.el, resp.verdict, cfg.highlightStyle, cfg.aiOnly);
+        }
         passDone++;
-        if (resp.verdict.includes("AI-generated")) flagged++;
-        else if (resp.verdict.includes("Unclear")) unclear++;
-        highlight(el, resp.verdict, cfg.highlightStyle, cfg.aiOnly);
-        // Per-pass progress: never shows checked > total.
-        b.textContent = "Slop Detector: scanning " + passDone + "/" + todo.length + " ...";
+        // Per-pass progress: shows passages completed out of total.
+        b.textContent = "Slop Detector: scanning " + passDone + "/" + todo.length + " passages ...";
       }
     } catch (e) {
       // "Extension context invalidated" = extension was reloaded while
@@ -369,6 +500,9 @@ async function scan() {
     }
     await delay(150); // gentle rate limit
   }
+  // Fold this pass's blocks into the running total before updating
+  // the badge, so the final message shows the true cumulative count.
+  checked += blocksScanned;
   updateBadge();
 }
 
@@ -379,7 +513,12 @@ async function scan() {
 async function continueIfRemaining() {
   const cfg = await getSettings();
   if (!cfg.autoScan || !contextAlive) return;
-  const remaining = collectBlocks(cfg.minChars).filter((b) => !doneTexts.has(b.text.toLowerCase().replace(/\s+/g, " ").slice(0, 200)));
+  // Count remaining FRESH passages that meet the minimum length, so
+  // the follow-up chain matches the passage-based scan loop (including
+  // the passage-level minChars filter).
+  const fresh = collectBlocks().filter((b) => !doneTexts.has(b.text.toLowerCase().replace(/\s+/g, " ").slice(0, 200)));
+  const minPassage = cfg.minChars || DEFAULTS.minChars;
+  const remaining = groupIntoPassages(fresh).filter((p) => p.chars >= minPassage);
   if (remaining.length > 0 && scans < MAX_SCANS) {
     scheduleScan(800);
   }

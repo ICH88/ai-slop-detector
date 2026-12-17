@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <!-- AI Slop Detector icon: a shield with a checkmark, slop-detection theme.
-       Green shield = "checked / clean", red accent dot = AI flag motif. -->
+  <!-- AI Slop Detector icon: a magnifying glass over text lines.
+       Neutral "inspection" theme — not a shield/anti-virus look. -->
   <rect width="128" height="128" rx="24" fill="#1b1b1b"/>
-  <!-- Shield outline -->
-  <path d="M64 14
-           L108 30
-           L108 66
-           Q108 96 64 114
-           Q20 96 20 66
-           L20 30 Z"
-        fill="#2e7d32" stroke="#a5d6a7" stroke-width="3"/>
-  <!-- Checkmark inside shield -->
-  <path d="M46 64 L60 78 L88 50"
-        fill="none" stroke="#ffffff" stroke-width="9"
-        stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- Small red AI-flag dot (top-right) echoing the highlight color -->
-  <circle cx="100" cy="26" r="9" fill="#e5533d"/>
+  <!-- Text lines (the "slop" being inspected) -->
+  <rect x="20" y="24" width="60" height="6" rx="3" fill="#9e9e9e"/>
+  <rect x="20" y="38" width="88" height="6" rx="3" fill="#9e9e9e"/>
+  <rect x="20" y="52" width="72" height="6" rx="3" fill="#9e9e9e"/>
+  <rect x="20" y="66" width="88" height="6" rx="3" fill="#9e9e9e"/>
+  <rect x="20" y="80" width="56" height="6" rx="3" fill="#9e9e9e"/>
+  <rect x="20" y="94" width="80" height="6" rx="3" fill="#9e9e9e"/>
+  <!-- Magnifying glass: circle + handle, overlapping the text -->
+  <circle cx="78" cy="62" r="26" fill="none" stroke="#4fc3f7" stroke-width="5"/>
+  <circle cx="78" cy="62" r="26" fill="rgba(79,195,247,0.12)"/>
+  <!-- Handle going down-right from the circle -->
+  <line x1="98" y1="82" x2="116" y2="104" stroke="#4fc3f7" stroke-width="7" stroke-linecap="round"/>
+  <!-- Small red dot inside the glass = "found something" -->
+  <circle cx="72" cy="56" r="5" fill="#e5533d"/>
 </svg>

@@ -45,10 +45,10 @@
 
   <label><input id="aiOnly" type="checkbox" /> Only highlight paragraphs flagged as AI (hide human ones)</label>
 
-  <label>Max blocks to check per pass (long pages continue automatically)
+  <label>Max passages (text chunks) to check per pass — a grouped passage counts as one (long pages continue automatically)
     <input id="maxBlocks" type="number" min="1" max="100" value="25" />
   </label>
-  <label>Minimum paragraph length to check (characters)
+  <label>Minimum passage length to check (characters — applies to the whole grouped passage, not individual blocks)
     <input id="minChars" type="number" min="10" max="1000" value="200" />
   </label>
 

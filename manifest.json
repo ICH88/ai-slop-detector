@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AI Slop Detector (Local Server)",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Check selected text for AI-generated content using your own OpenAI-compatible LLM server. Optionally auto-scans pages.",
   "permissions": ["contextMenus", "scripting", "storage", "tabs"],
   "host_permissions": ["http://*/*", "https://*/*"],
