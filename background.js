@@ -226,42 +226,51 @@ async function detect(text, cfg) {
   const headers = { "Content-Type": "application/json" };
   if (cfg.apiKey) headers["Authorization"] = "Bearer " + cfg.apiKey;
 
-  const resp = await fetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      model: cfg.model,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: buildUserPrompt(truncate(text)) }
-      ],
-      // The answer should be a single word/label, but reasoning models
-      // (Qwen etc.) may use tokens for internal thinking before the
-      // visible answer. 50 tokens gives plenty of room while keeping
-      // the request fast and cheap.
-      max_tokens: 50,
-      temperature: 0
-    })
-  });
-
-  if (!resp.ok) {
-    const body = await resp.text();
-    throw new Error("Server error " + resp.status + ": " + body.slice(0, 200));
+  // Helper: send one chat completion request and extract the actual
+  // answer field. For reasoning models (Qwen etc.), `content` is the
+  // real answer; `reasoning_content`/`thinking` is the internal
+  // scratchpad and is deliberately NOT used (parsing it gives wrong
+  // verdicts). Falls back to choices[0].text for legacy APIs.
+  async function ask(userContent, extra) {
+    const resp = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: cfg.model,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: userContent }
+        ],
+        // Disable "thinking" for reasoning models. `chat_template_kwargs`
+        // with enable_thinking:false is the standard switch Qwen's chat
+        // template (and Open WebUI / llama.cpp / vLLM) reads. Servers
+        // that don't recognize it simply ignore it — safe for all models.
+        chat_template_kwargs: { enable_thinking: false },
+        max_tokens: 200,
+        temperature: 0,
+        ...extra
+      })
+    });
+    if (!resp.ok) {
+      const body = await resp.text();
+      throw new Error("Server error " + resp.status + ": " + body.slice(0, 200));
+    }
+    const data = await resp.json();
+    console.log("[slop-detector] raw response:", JSON.stringify(data).slice(0, 500));
+    const choice = data.choices?.[0];
+    const msg = choice?.message || {};
+    return msg.content || choice?.text || "";
   }
 
-  const data = await resp.json();
-  // Debug: log the full response structure so we can see where the
-  // model's answer actually lives. Remove once confirmed.
-  console.log("[slop-detector] raw response:", JSON.stringify(data).slice(0, 500));
-  // Extract ONLY the actual response field. For reasoning models
-  // (Qwen etc.), `content` is the real answer and `reasoning_content`
-  // / `thinking` is the model's internal scratchpad — parsing the
-  // thinking text gives wrong verdicts (full sentences, not labels).
-  // So we deliberately do NOT fall back to reasoning_content/thinking.
-  // We only fall back to `choices[0].text` for legacy completion APIs.
-  const choice = data.choices?.[0];
-  const msg = choice?.message || {};
-  const raw = msg.content || choice?.text || "";
+  // First attempt: normal prompt with thinking disabled.
+  let raw = await ask(buildUserPrompt(truncate(text)));
+  // Safety net: if the server ignored enable_thinking and the model
+  // still spent all tokens on reasoning (empty content), retry once
+  // with the /no_think suffix appended — another standard Qwen switch
+  // that forces a direct answer.
+  if (!raw.trim()) {
+    raw = await ask(buildUserPrompt(truncate(text)) + "\n/no_think");
+  }
   // Return both the parsed verdict AND the raw model response so the
   // content script can show the actual answer in tooltips.
   return { verdict: formatVerdict(raw), raw };
