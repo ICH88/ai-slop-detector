@@ -59,17 +59,47 @@ async function getSettings() {
 }
 
 function formatVerdict(raw) {
+  // The model is trained to output exactly "ai_generated" or "human_written".
+  // Through different server backends (llama.cpp, Open WebUI, vLLM, Ollama)
+  // and chat templates, the response may include punctuation, whitespace,
+  // casing differences, space/hyphen instead of underscore, or be wrapped
+  // in a sentence. Normalize aggressively and match all realistic variants.
   const v = raw.trim().toLowerCase();
-  // The GGUF fine-tune answers with "ai_generated" or "human_written".
-  // The \b word-boundary regex does NOT match inside "human_written"
-  // (underscore is a word character, so \bhuman\b fails). Check for
-  // the full labels explicitly, plus the short forms.
-  if (v.includes("ai_generated") || v.includes("ai generated") || /\bai\b/.test(v)) {
-    return "🤖 Likely AI-generated";
+  // Strip common wrappers: JSON-like structures, chat tokens, trailing/leading
+  // punctuation and whitespace that trim() already handled.
+  const stripped = v.replace(/[{}"\[\]]/g, " ").replace(/\s+/g, " ").trim();
+
+  // --- AI detection ---
+  // Matches: ai_generated, ai-generated, ai generated, ai, AI_GENERATED,
+  // "The text is ai_generated", {"label": "ai_generated"}, etc.
+  const aiPatterns = [
+    "ai_generated",
+    "ai-generated",
+    "ai generated",
+    "aigenerated",
+  ];
+  const aiShort = /\bai\b/; // standalone "ai" word
+  for (const p of aiPatterns) {
+    if (stripped.includes(p)) return "🤖 Likely AI-generated";
   }
-  if (v.includes("human_written") || v.includes("human written") || /\bhuman\b/.test(v)) {
-    return "🧑 Likely human-written";
+  if (aiShort.test(stripped)) return "🤖 Likely AI-generated";
+
+  // --- Human detection ---
+  // Matches: human_written, human-written, human written, human,
+  // HUMAN_WRITTEN, "This is human_written", etc.
+  const humanPatterns = [
+    "human_written",
+    "human-written",
+    "human written",
+    "humanwritten",
+  ];
+  const humanShort = /\bhuman\b/; // standalone "human" word
+  for (const p of humanPatterns) {
+    if (stripped.includes(p)) return "🧑 Likely human-written";
   }
+  if (humanShort.test(stripped)) return "🧑 Likely human-written";
+
+  // --- Fallback: neither label found ---
   return "❓ Unclear";
 }
 
