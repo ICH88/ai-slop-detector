@@ -1,12 +1,15 @@
 # AI Slop Detector — Chrome Extension
 
 A privacy-first Chrome extension that detects AI-generated text on any website,
-using **your own local LLM server**. Nothing you read ever leaves your machine —
+using **your own LLM server**. Nothing you read ever leaves your machine —
 text is checked by a model you run yourself.
 
-Powered by the [`distil-labs/ai-slop-detector-gguf`](https://huggingface.co/distil-labs/ai-slop-detector-gguf)
-fine-tune (Gemma 3 270M), a small purpose-trained model that answers
-`ai_generated` or `human_written`.
+It works with the purpose-trained
+[`distil-labs/ai-slop-detector-gguf`](https://huggingface.co/distil-labs/ai-slop-detector-gguf)
+fine-tune (Gemma 3 270M) out of the box, but it is **not limited to it** —
+any OpenAI-compatible model works. I have tested it with **Qwen** as well,
+and it classifies correctly there too. Just set your server URL, API key,
+and model name in the Options page.
 
 ![Page scan in action](docs/screenshot-page-scan.png)
 
