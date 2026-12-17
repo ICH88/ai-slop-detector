@@ -309,6 +309,10 @@ function updateActionBadge() {
 
 function createMenu() {
   // Remove any stale menus first, so re-installs never fail silently.
+  // NOTE: Chrome's contextMenus.create() does NOT support per-item icons
+  // (the `icons` field is not part of the API). The extension icon shown
+  // next to menu entries comes from manifest.json `icons` / `action.icon`,
+  // which are now set — see manifest.json. Nothing to change here.
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: "detect-ai",

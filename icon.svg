@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- AI Slop Detector icon: a shield with a checkmark, slop-detection theme.
+       Green shield = "checked / clean", red accent dot = AI flag motif. -->
+  <rect width="128" height="128" rx="24" fill="#1b1b1b"/>
+  <!-- Shield outline -->
+  <path d="M64 14
+           L108 30
+           L108 66
+           Q108 96 64 114
+           Q20 96 20 66
+           L20 30 Z"
+        fill="#2e7d32" stroke="#a5d6a7" stroke-width="3"/>
+  <!-- Checkmark inside shield -->
+  <path d="M46 64 L60 78 L88 50"
+        fill="none" stroke="#ffffff" stroke-width="9"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Small red AI-flag dot (top-right) echoing the highlight color -->
+  <circle cx="100" cy="26" r="9" fill="#e5533d"/>
+</svg>
