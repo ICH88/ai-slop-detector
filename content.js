@@ -131,14 +131,20 @@ async function scan() {
   // Don't scan while an alert dialog from the manual detector is up.
   const blocks = collectBlocks(cfg.minChars);
   const limit = Math.max(1, Math.min(cfg.maxBlocks || 100, 100));
-  const todo = blocks.slice(0, limit);
+  // Take only blocks that haven't been checked yet, so follow-up passes
+  // advance past already-done blocks instead of re-skipping the same first N.
+  const todo = blocks
+    .filter((b) => !doneTexts.has(b.text.toLowerCase().replace(/\s+/g, " ").slice(0, 200)))
+    .slice(0, limit);
   if (todo.length === 0) return;
 
   const b = ensureBadge();
   b.textContent = "Slop Detector: scanning 0/" + todo.length + " ...";
 
   for (const { el, text } of todo) {
-    const key = text.toLowerCase().slice(0, 200);
+    // Same normalization as collectBlocks, so follow-up passes can
+    // reliably tell which blocks are already done.
+    const key = text.toLowerCase().replace(/\s+/g, " ").slice(0, 200);
     if (doneTexts.has(key)) continue;
     doneTexts.add(key);
 
@@ -165,13 +171,17 @@ async function scan() {
     await delay(150); // gentle rate limit
   }
   updateBadge();
+}
 
-  // Long pages: if blocks remain unchecked after this pass (per-pass
-  // limit reached), schedule a follow-up pass from here so the chain
-  // never dies between passes.
-  const cfg2 = await getSettings();
-  const remaining = collectBlocks(cfg2.minChars).filter((b) => !doneTexts.has(b.text.toLowerCase().slice(0, 200)));
-  if (cfg2.autoScan && contextAlive && remaining.length > 0 && scans < MAX_SCANS) {
+// Long pages: after a pass, if blocks remain unchecked (per-pass limit
+// was reached), keep going with follow-up passes. This runs from the
+// scheduler itself — not inside scan() — so the chain cannot be broken
+// by an early return inside scan().
+async function continueIfRemaining() {
+  const cfg = await getSettings();
+  if (!cfg.autoScan || !contextAlive) return;
+  const remaining = collectBlocks(cfg.minChars).filter((b) => !doneTexts.has(b.text.toLowerCase().replace(/\s+/g, " ").slice(0, 200)));
+  if (remaining.length > 0 && scans < MAX_SCANS) {
     scheduleScan(800);
   }
 }
@@ -186,16 +196,13 @@ let scanPending = false;
 
 function scheduleScan(waitMs) {
   if (scans >= MAX_SCANS) return;
-  if (scanPending) {
-    // A scan is already queued/running; just make sure another will
-    // follow once it finishes (scan() re-schedules when blocks remain).
-    return;
-  }
+  if (scanPending) return;
   scanPending = true;
   setTimeout(async () => {
     scans++;
     scanPending = false;
-    await scan(); // scan() handles follow-up scheduling itself
+    await scan();
+    await continueIfRemaining(); // chain follow-up passes for long pages
   }, waitMs);
 }
 
