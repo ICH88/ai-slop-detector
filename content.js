@@ -187,13 +187,20 @@ function ensureIconStyles() {
     "  content: '\u2713';" + /* default: check (human) */
     "  color: rgb(61,165,74);" +
     "}" +
+    // AI: prominent exclamation mark (❗) — bold, attention-grabbing.
     "[data-slop-icon='229,83,61']:not([data-slop-icon-anchor])::before {" +
-    "  content: '\u26A0';" + /* warning sign for AI */
+    "  content: '\u2757';" + /* bold exclamation mark for AI */
     "  color: rgb(229,83,61);" +
+    "  font-size: 1em;" + /* slightly larger to be prominent */
+    "  opacity: 1;" + /* full opacity, not faded */
     "}" +
+    // Unclear: subtle grey dot (●) — small, unobtrusive, doesn't read
+    // as a question or demand attention.
     "[data-slop-icon='158,158,158']:not([data-slop-icon-anchor])::before {" +
-    "  content: '\u2753';" + /* question mark for unclear */
+    "  content: '\u25CF';" + /* black circle (dot) for unclear */
     "  color: rgb(158,158,158);" +
+    "  font-size: 0.7em;" + /* smaller to be subtle */
+    "  opacity: 0.5;" + /* faded, low prominence */
     "}" +
     // List items: icon anchored to the <li> itself (position:relative),
     // positioned by its LEFT edge at a negative offset (outside the li,
@@ -213,13 +220,20 @@ function ensureIconStyles() {
     "}" +
     // List items: match on data-slop-icon (the rgb value) AND the
     // anchor attribute, so the icon glyph + color vary by verdict.
+    // AI: prominent exclamation mark (❗) — bold, attention-grabbing.
     "[data-slop-icon-anchor][data-slop-icon='229,83,61']::before {" +
-    "  content: '\u26A0';" + /* warning sign for AI */
+    "  content: '\u2757';" + /* bold exclamation mark for AI */
     "  color: rgb(229,83,61);" +
+    "  font-size: 1em;" + /* slightly larger to be prominent */
+    "  opacity: 1;" + /* full opacity, not faded */
     "}" +
+    // Unclear: subtle grey dot (●) — small, unobtrusive, doesn't read
+    // as a question or demand attention.
     "[data-slop-icon-anchor][data-slop-icon='158,158,158']::before {" +
-    "  content: '\u2753';" + /* question mark for unclear */
+    "  content: '\u25CF';" + /* black circle (dot) for unclear */
     "  color: rgb(158,158,158);" +
+    "  font-size: 0.7em;" + /* smaller to be subtle */
+    "  opacity: 0.5;" + /* faded, low prominence */
     "}";
   document.documentElement.appendChild(st);
 }
@@ -276,9 +290,9 @@ function updateBadge() {
   // Build the badge text: checked count, flagged count, and (if any)
   // unclear count so the user knows some blocks couldn't be classified.
   let text = "Slop Detector: " + checked + " checked";
-  if (flagged > 0) text += ", " + flagged + " flagged \u26A0";
+  if (flagged > 0) text += ", " + flagged + " flagged \u2757";
   else if (checked > 0) text += ", 0 flagged \u2714";
-  if (unclear > 0) text += ", " + unclear + " unclear \u2753";
+  if (unclear > 0) text += ", " + unclear + " unclear \u25CF";
   b.textContent = text;
 }
 
