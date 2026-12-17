@@ -241,11 +241,24 @@ async function detect(text, cfg) {
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: userContent }
         ],
-        // Disable "thinking" for reasoning models. `chat_template_kwargs`
-        // with enable_thinking:false is the standard switch Qwen's chat
-        // template (and Open WebUI / llama.cpp / vLLM) reads. Servers
-        // that don't recognize it simply ignore it — safe for all models.
-        chat_template_kwargs: { enable_thinking: false },
+        // --- Disable "thinking" — ALL known switches at once ---
+        // Different servers/runtimes read different parameters; sending
+        // all of them is harmless because unrecognized fields are
+        // ignored. This maximizes the chance the model answers directly
+        // instead of spending all tokens on an internal reasoning trace.
+        //
+        // 1. Qwen chat template / llama.cpp / Open WebUI / vLLM:
+        chat_template_kwargs: {
+          enable_thinking: false,
+          thinking: false
+        },
+        // 2. Some direct APIs read a top-level flag:
+        enable_thinking: false,
+        // 3. OpenAI-style reasoning effort control:
+        reasoning_effort: "none",
+        // 4. Anthropic-style / some proxies:
+        thinking: { type: "disabled" },
+        // --- end thinking switches ---
         max_tokens: 200,
         temperature: 0,
         ...extra
@@ -262,12 +275,12 @@ async function detect(text, cfg) {
     return msg.content || choice?.text || "";
   }
 
-  // First attempt: normal prompt with thinking disabled.
+  // First attempt: prompt with all thinking-disable switches set.
   let raw = await ask(buildUserPrompt(truncate(text)));
-  // Safety net: if the server ignored enable_thinking and the model
-  // still spent all tokens on reasoning (empty content), retry once
-  // with the /no_think suffix appended — another standard Qwen switch
-  // that forces a direct answer.
+  // Safety net: if the server ignored every parameter switch and the
+  // model still spent all tokens on reasoning (empty content), retry
+  // once with the prompt-level /no_think suffix — a Qwen switch that
+  // works at the text level, independent of API parameters.
   if (!raw.trim()) {
     raw = await ask(buildUserPrompt(truncate(text)) + "\n/no_think");
   }
