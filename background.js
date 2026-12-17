@@ -40,14 +40,22 @@ const SYSTEM_PROMPT =
 // instruction.
 //
 // The input may be a single paragraph OR a multi-paragraph passage
-// (several blocks combined for more context). The wording is neutral
-// so it works for both without the model getting confused by structure.
+// (several blocks combined for more context). Two rules matter here:
+// 1. Judge the WHOLE text as one unit — one label for the passage.
+// 2. If ANY substantial part shows AI signs, the WHOLE passage counts
+//    as AI-generated. This prevents mixed passages (mostly human text
+//    with one AI-ish paragraph) from being washed to "human" by the
+//    majority vote effect of long inputs.
 const buildUserPrompt = (text) =>
   "TASK: Classify the text below as AI-generated or human-written. " +
   "It may be one paragraph or several; judge it as a whole.\n\n" +
+  "IMPORTANT: If even part of the text shows clear signs of AI " +
+  "generation (formal/generic phrasing, repetitive structure, lack " +
+  "of personal voice), classify the ENTIRE text as ai_generated. " +
+  "Only classify as human_written if NO part shows AI signs.\n\n" +
   "Respond with EXACTLY one of these three words and nothing else:\n" +
-  "  ai_generated  (the text shows signs of AI generation)\n" +
-  "  human_written  (the text reads as genuinely human)\n" +
+  "  ai_generated  (the text, or any substantial part of it, shows signs of AI generation)\n" +
+  "  human_written  (no part of the text shows signs of AI generation)\n" +
   "  undetermined  (you cannot tell with reasonable confidence)\n\n" +
   "Do not write a sentence. Do not explain. Do not add punctuation.\n" +
   "Your entire response must be a single one of those three words.\n\n" +
