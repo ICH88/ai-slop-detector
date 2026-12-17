@@ -38,8 +38,10 @@ function delay(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-// Collect candidate text blocks from the page.
-function collectBlocks() {
+// Collect candidate text blocks from the page. The minimum length is
+// taken from the user's saved setting (minChars), not the hardcoded
+// default, so smaller values in Options actually take effect.
+function collectBlocks(minChars) {
   const blocks = [];
   const seen = new Set();
   const selector = "p, li, h1, h2, h3, h4, td, blockquote";
@@ -50,7 +52,7 @@ function collectBlocks() {
     const style = window.getComputedStyle(el);
     if (style.display === "none" || style.visibility === "hidden") continue;
     const text = (el.innerText || "").trim();
-    if (text.length < DEFAULTS.minChars || text.length > 6000) continue;
+    if (text.length < (minChars || DEFAULTS.minChars) || text.length > 6000) continue;
     const key = text.toLowerCase().replace(/\s+/g, " ").slice(0, 200);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -127,8 +129,8 @@ async function scan() {
   if (!cfg.autoScan) return;
   if (badgeEl && badgeEl.style.display === "none") return; // toggled off
   // Don't scan while an alert dialog from the manual detector is up.
-  const blocks = collectBlocks();
-  const limit = Math.max(1, Math.min(cfg.maxBlocks || 25, 100));
+  const blocks = collectBlocks(cfg.minChars);
+  const limit = Math.max(1, Math.min(cfg.maxBlocks || 100, 100));
   const todo = blocks.slice(0, limit);
   if (todo.length === 0) return;
 
@@ -182,7 +184,7 @@ function scheduleScan(waitMs) {
     await scan();
     // Long pages: if blocks remain unchecked, keep going.
     const cfg = await getSettings();
-    const remaining = collectBlocks().filter((b) => !doneTexts.has(b.text.toLowerCase().slice(0, 200)));
+    const remaining = collectBlocks(cfg.minChars).filter((b) => !doneTexts.has(b.text.toLowerCase().slice(0, 200)));
     if (cfg.autoScan && contextAlive && remaining.length > 0) {
       scheduleScan(800);
     }
