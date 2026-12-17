@@ -16,6 +16,7 @@ const DEFAULTS = {
 
 let checked = 0;
 let flagged = 0;
+let unclear = 0;
 let badgeEl = null;
 const doneTexts = new Set(); // dedupe identical blocks
 
@@ -147,14 +148,21 @@ const STYLES = {
 
 function highlight(el, verdict, style, aiOnly) {
   const ai = verdict.includes("AI");
+  const unclear = verdict.includes("Unclear") || verdict.includes("❓");
   // "AI only" mode: skip highlighting human-written blocks entirely.
+  // Unclear blocks are also skipped in AI-only mode (they aren't AI).
   if (aiOnly && !ai) return;
-  const rgb = ai ? "229,83,61" : "61,165,74"; // red for AI, green for human
+  // Three states: red = AI, green = human, grey = unclear/undetermined.
+  const rgb = ai ? "229,83,61" : unclear ? "158,158,158" : "61,165,74";
   const apply = STYLES[style] || STYLES.line;
   apply(el, rgb, ai);
   el.setAttribute("data-slop-verdict", verdict.split("\n")[0]);
   el.setAttribute("data-slop-style", style || "line");
-  el.title = ai ? "Flagged: likely AI-generated" : "Checked: likely human";
+  el.title = ai
+    ? "Flagged: likely AI-generated"
+    : unclear
+      ? "Unclear: model could not determine"
+      : "Checked: likely human";
 }
 
 // Inject the stylesheet that renders the margin-icon style. Added once,
@@ -182,6 +190,10 @@ function ensureIconStyles() {
     "  content: '\u26A0';" + /* warning sign for AI */
     "  color: rgb(229,83,61);" +
     "}" +
+    "[data-slop-icon='158,158,158']:not([data-slop-icon-anchor])::before {" +
+    "  content: '\u2753';" + /* question mark for unclear */
+    "  color: rgb(158,158,158);" +
+    "}" +
     // List items: icon anchored to the <li> itself (position:relative),
     // positioned by its LEFT edge at a negative offset (outside the li,
     // fully clear of the bullet glyph), and vertically aligned with the
@@ -198,9 +210,15 @@ function ensureIconStyles() {
     "  content: '\u2713';" + /* default: check (human) */
     "  color: rgb(61,165,74);" +
     "}" +
-    "[data-slop-icon-anchor='229,83,61']::before {" +
+    // List items: match on data-slop-icon (the rgb value) AND the
+    // anchor attribute, so the icon glyph + color vary by verdict.
+    "[data-slop-icon-anchor][data-slop-icon='229,83,61']::before {" +
     "  content: '\u26A0';" + /* warning sign for AI */
     "  color: rgb(229,83,61);" +
+    "}" +
+    "[data-slop-icon-anchor][data-slop-icon='158,158,158']::before {" +
+    "  content: '\u2753';" + /* question mark for unclear */
+    "  color: rgb(158,158,158);" +
     "}";
   document.documentElement.appendChild(st);
 }
@@ -254,9 +272,13 @@ function ensureBadge() {
 
 function updateBadge() {
   const b = ensureBadge();
-  b.textContent = flagged === 0 && checked > 0
-    ? "Slop Detector: " + checked + " checked, 0 flagged ✔"
-    : "Slop Detector: " + checked + " checked, " + flagged + " flagged ⚠";
+  // Build the badge text: checked count, flagged count, and (if any)
+  // unclear count so the user knows some blocks couldn't be classified.
+  let text = "Slop Detector: " + checked + " checked";
+  if (flagged > 0) text += ", " + flagged + " flagged \u26A0";
+  else if (checked > 0) text += ", 0 flagged \u2714";
+  if (unclear > 0) text += ", " + unclear + " unclear \u2753";
+  b.textContent = text;
 }
 
 // Toolbar popup toggle: apply immediately and update the page badge.
@@ -310,6 +332,7 @@ async function scan() {
         checked++;
         passDone++;
         if (resp.verdict.includes("AI-generated")) flagged++;
+        else if (resp.verdict.includes("Unclear")) unclear++;
         highlight(el, resp.verdict, cfg.highlightStyle, cfg.aiOnly);
         // Per-pass progress: never shows checked > total.
         b.textContent = "Slop Detector: scanning " + passDone + "/" + todo.length + " ...";
