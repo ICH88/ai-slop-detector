@@ -13,8 +13,8 @@ fine-tune (Gemma 3 270M), a small purpose-trained model that answers
 ## Features
 
 - **Automatic page scanning** — every website you visit is scanned; passages
-  likely written by AI get a red line on the left, human-written ones a green
-  line. Hover any line for the verdict.
+  likely written by AI are marked, human-written ones get a subtle green
+  marker. Hover any block for the verdict tooltip.
 - **Right-click check** — select any text on any page, right-click →
   "Detect if AI-generated", get an instant verdict.
 - **Toolbar toggle** — click the extension icon to turn automatic scanning
@@ -35,6 +35,57 @@ fine-tune (Gemma 3 270M), a small purpose-trained model that answers
 | Settings |
 |---|
 | ![Options](docs/screenshot-options.png) |
+
+## Highlight styles
+
+The extension offers five highlight styles, selectable in the Options page.
+In every style the color coding is the same:
+
+- **Red** — likely AI-generated
+- **Green** — likely human-written
+- **Grey** — the model could not determine (shown subtly so it doesn't
+  compete with real flags)
+
+### Line (default)
+
+A thin colored border on the left edge of each block — the least intrusive
+option, great for long articles.
+
+![Line style](docs/style-line.png)
+
+### Underline
+
+A thin (1px) colored underline beneath the text. Easy to spot without
+changing the page layout.
+
+![Underline style](docs/style-underline.png)
+
+### Background
+
+A light colored tint behind the text (15% opacity). Good for quickly
+scanning a whole page for flagged passages.
+
+![Background style](docs/style-background.png)
+
+### Outline
+
+A colored outline around each block. Clear separation without touching
+the text itself.
+
+![Outline style](docs/style-outline.png)
+
+### Icon
+
+A marker icon in the margin beside each block:
+
+- ❗ **bold red exclamation** for AI-flagged text — prominent on purpose
+- ✓ **green check** for human-written text
+- ● **small grey dot** for undetermined text — deliberately subtle
+
+The icons never overlap list bullets or move any text — they sit outside
+the content, aligned with the first line.
+
+![Icon style](docs/style-icon.png)
 
 ## Install
 
@@ -105,6 +156,16 @@ Rules of thumb:
   fails, the error message shows the exact URL that was tried, so you can
   adjust the port or path.
 
+## Model compatibility
+
+The extension is tuned for the [`distil-labs/ai-slop-detector`](https://huggingface.co/distil-labs/distil-ai-slop-detector-gemma)
+fine-tune, which answers with exactly `ai_generated` or `human_written`.
+It also works with **any other model** you point it at (GPT, Claude,
+Gemini, Llama, Mistral, …): the verdict parser understands both the
+fine-tune's labels and natural-language answers from general-purpose
+models, including negations ("no signs of AI", "not AI", "written by
+a human" → human) and uncertainty ("I can't tell" → undetermined).
+
 ## Running the model
 
 ### Ollama
@@ -143,8 +204,9 @@ Use `http://localhost:8000` as the base URL.
 - The **background worker** builds a classification prompt matching the
   model's fine-tuning format and calls your server's
   `/v1/chat/completions` (or `/api/chat/completions` for Open WebUI).
-- Verdicts are shown as thin colored lines: **red = likely AI**,
-  **green = likely human**. Click the badge to clear highlights.
+- Verdicts are shown in your chosen highlight style: **red = likely AI**,
+  **green = likely human**, **grey = undetermined**. The badge shows the
+  number of AI-flagged blocks; click it to clear all highlights.
 - The toolbar popup toggles automatic scanning; the icon badge shows
   ON/OFF at a glance.
 
@@ -155,7 +217,7 @@ Use `http://localhost:8000` as the base URL.
 | Auto-scan pages | on | Toggle via popup or Options |
 | Max blocks per pass | 25 | Long pages continue automatically in follow-up passes |
 | Minimum paragraph length | 50 chars | Adjustable from 10–1000; tested reliable down to ~50 chars |
-| Highlight style | line (colored left border) | Options: line, underline, background tint, outline, margin icon — red = AI, green = human in all |
+| Highlight style | line (colored left border) | Options: line, underline (thin 1px), background tint, outline, margin icon — red = AI, green = human, grey = undetermined in all |
 | AI only | off | When on, only AI-flagged paragraphs get highlighted; human ones stay untouched |
 
 ## AI usage disclosure
