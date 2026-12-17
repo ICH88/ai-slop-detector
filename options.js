@@ -4,7 +4,7 @@ const DEFAULTS = {
   model: "hf.co/distil-labs/ai-slop-detector_gguf:latest",
   autoScan: true,
   maxBlocks: 25,
-  minChars: 50,
+  minChars: 200,
   highlightStyle: "line",
   aiOnly: false
 };
@@ -65,7 +65,7 @@ function save() {
     model: document.getElementById("model").value.trim(),
     autoScan: document.getElementById("autoScan").checked,
     maxBlocks: Math.min(100, Math.max(1, Number(document.getElementById("maxBlocks").value) || 25)),
-    minChars: Math.min(1000, Math.max(10, Number(document.getElementById("minChars").value) || 50)),
+    minChars: Math.min(1000, Math.max(10, Number(document.getElementById("minChars").value) || 200)),
     highlightStyle: document.getElementById("highlightStyle").value,
     aiOnly: document.getElementById("aiOnly").checked
   };

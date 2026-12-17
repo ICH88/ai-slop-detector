@@ -216,7 +216,7 @@ Use `http://localhost:8000` as the base URL.
 |---|---|---|
 | Auto-scan pages | on | Toggle via popup or Options |
 | Max blocks per pass | 25 | Long pages continue automatically in follow-up passes |
-| Minimum paragraph length | 50 chars | Adjustable from 10–1000; tested reliable down to ~50 chars |
+| Minimum paragraph length | 200 chars | Adjustable from 10–1000; avoids flagging short snippets |
 | Highlight style | line (colored left border) | Options: line, underline (thin 1px), background tint, outline, margin icon — red = AI, green = human, grey = undetermined in all |
 | AI only | off | When on, only AI-flagged paragraphs get highlighted; human ones stay untouched |
 

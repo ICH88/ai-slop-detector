@@ -9,7 +9,7 @@ const DEFAULTS = {
   model: "hf.co/distil-labs/ai-slop-detector_gguf:latest",
   autoScan: true,
   maxBlocks: 25,
-  minChars: 50,
+  minChars: 200,
   highlightStyle: "line",
   aiOnly: false
 };
