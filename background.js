@@ -39,11 +39,14 @@ const SYSTEM_PROMPT =
 // understands natural-language answers from models that ignore the
 // instruction.
 const buildUserPrompt = (text) =>
-  "Classify the following text as exactly one of: ai_generated, human_written, or undetermined.\n" +
-  "- ai_generated: the text shows signs of AI generation\n" +
-  "- human_written: the text reads as genuinely human\n" +
-  "- undetermined: you cannot tell with reasonable confidence\n" +
-  "Reply with ONLY that single label — no explanation, no punctuation, nothing else.\n\n" + text;
+  "TASK: Classify the text below as AI-generated or human-written.\n\n" +
+  "Respond with EXACTLY one of these three words and nothing else:\n" +
+  "  ai_generated  (the text shows signs of AI generation)\n" +
+  "  human_written  (the text reads as genuinely human)\n" +
+  "  undetermined  (you cannot tell with reasonable confidence)\n\n" +
+  "Do not write a sentence. Do not explain. Do not add punctuation.\n" +
+  "Your entire response must be a single one of those three words.\n\n" +
+  "TEXT TO CLASSIFY:\n" + text;
 
 function truncate(text, maxChars = 6000) {
   if (text.length <= maxChars) return text;
@@ -232,11 +235,11 @@ async function detect(text, cfg) {
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: buildUserPrompt(truncate(text)) }
       ],
-      // max_tokens: 3 was fine for the binary slop-detector model
-      // ("ai" / "human"), but general-purpose models like Qwen need
-      // room to produce a label or short explanation. 20 tokens is
-      // still tiny but enough for any realistic single-label answer.
-      max_tokens: 20,
+      // The answer should be a single word/label, but reasoning models
+      // (Qwen etc.) may use tokens for internal thinking before the
+      // visible answer. 50 tokens gives plenty of room while keeping
+      // the request fast and cheap.
+      max_tokens: 50,
       temperature: 0
     })
   });
@@ -248,19 +251,17 @@ async function detect(text, cfg) {
 
   const data = await resp.json();
   // Debug: log the full response structure so we can see where the
-  // model's answer actually lives (different servers put it in
-  // different fields). Remove once the field mapping is confirmed.
+  // model's answer actually lives. Remove once confirmed.
   console.log("[slop-detector] raw response:", JSON.stringify(data).slice(0, 500));
-  // Extract the model's answer. Different servers and model families
-  // put the text in different fields:
-  //   - Standard OpenAI: choices[0].message.content
-  //   - Qwen / reasoning models: choices[0].message.reasoning_content
-  //     (content may be empty while the real answer is in reasoning)
-  //   - Some servers: choices[0].text
-  // Try content first, then fall back to other known fields.
+  // Extract ONLY the actual response field. For reasoning models
+  // (Qwen etc.), `content` is the real answer and `reasoning_content`
+  // / `thinking` is the model's internal scratchpad — parsing the
+  // thinking text gives wrong verdicts (full sentences, not labels).
+  // So we deliberately do NOT fall back to reasoning_content/thinking.
+  // We only fall back to `choices[0].text` for legacy completion APIs.
   const choice = data.choices?.[0];
   const msg = choice?.message || {};
-  const raw = msg.content || msg.reasoning_content || msg.thinking || choice?.text || "";
+  const raw = msg.content || choice?.text || "";
   // Return both the parsed verdict AND the raw model response so the
   // content script can show the actual answer in tooltips.
   return { verdict: formatVerdict(raw), raw };
