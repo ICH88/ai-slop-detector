@@ -32,6 +32,16 @@
 
   <label><input id="autoScan" type="checkbox" /> Auto-scan pages: highlight likely AI text on every website</label>
 
+  <label>Highlight style
+    <select id="highlightStyle">
+      <option value="line">Colored line on the left (subtle)</option>
+      <option value="underline">Colored underline under the text</option>
+      <option value="background">Soft colored background behind the text</option>
+      <option value="outline">Colored box around the paragraph</option>
+    </select>
+  </label>
+  <p class="hint">Red = likely AI, green = likely human, in all styles.</p>
+
   <label>Max blocks to check per pass (long pages continue automatically)
     <input id="maxBlocks" type="number" min="1" max="100" value="25" />
   </label>

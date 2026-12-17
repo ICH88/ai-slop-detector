@@ -9,7 +9,8 @@ const DEFAULTS = {
   model: "hf.co/distil-labs/ai-slop-detector_gguf:latest",
   autoScan: true,
   maxBlocks: 25,
-  minChars: 50
+  minChars: 50,
+  highlightStyle: "line"
 };
 
 // Prompts modeled on the distil-labs model card so the server's chat

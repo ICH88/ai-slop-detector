@@ -9,7 +9,8 @@ const DEFAULTS = {
   model: "hf.co/distil-labs/ai-slop-detector_gguf:latest",
   autoScan: true,
   maxBlocks: 25,
-  minChars: 50
+  minChars: 50,
+  highlightStyle: "line"
 };
 
 let checked = 0;
@@ -61,13 +62,54 @@ function collectBlocks(minChars) {
   return blocks;
 }
 
-function highlight(el, verdict) {
+// Visual styles for verdicts. Each entry applies the given CSS to the
+// element; red = likely AI, green = likely human in every style.
+const STYLES = {
+  line: (el, rgb) => {
+    el.style.borderLeft = "3px solid rgba(" + rgb + ",0.8)";
+  },
+  underline: (el, rgb) => {
+    el.style.textDecoration = "underline";
+    el.style.textDecorationColor = "rgba(" + rgb + ",0.9)";
+    el.style.textDecorationStyle = "solid";
+    el.style.textDecorationThickness = "3px";
+  },
+  background: (el, rgb) => {
+    el.style.backgroundColor = "rgba(" + rgb + ",0.15)";
+    el.style.borderRadius = "3px";
+  },
+  outline: (el, rgb) => {
+    el.style.outline = "2px solid rgba(" + rgb + ",0.8)";
+    el.style.borderRadius = "3px";
+  }
+};
+
+function highlight(el, verdict, style) {
   const ai = verdict.includes("AI");
-  // Thin accent line on the left only; no background tint.
-  const color = ai ? "229,83,61" : "61,165,74"; // red for AI, green for human
-  el.style.borderLeft = "3px solid rgba(" + color + ",0.8)";
+  const rgb = ai ? "229,83,61" : "61,165,74"; // red for AI, green for human
+  const apply = STYLES[style] || STYLES.line;
+  apply(el, rgb);
   el.setAttribute("data-slop-verdict", verdict.split("\n")[0]);
+  el.setAttribute("data-slop-style", style || "line");
   el.title = ai ? "Flagged: likely AI-generated" : "Checked: likely human";
+}
+
+// Remove any highlighting we applied, regardless of style.
+function clearHighlights() {
+  document.querySelectorAll("[data-slop-verdict]").forEach((el) => {
+    const style = el.getAttribute("data-slop-style") || "line";
+    el.style.borderLeft = "";
+    el.style.textDecoration = "";
+    el.style.textDecorationColor = "";
+    el.style.textDecorationStyle = "";
+    el.style.textDecorationThickness = "";
+    el.style.backgroundColor = "";
+    el.style.outline = "";
+    el.style.borderRadius = "";
+    el.removeAttribute("data-slop-verdict");
+    el.removeAttribute("data-slop-style");
+    el.removeAttribute("title");
+  });
 }
 
 function ensureBadge() {
@@ -82,11 +124,7 @@ function ensureBadge() {
   badgeEl.title = "Click to clear highlights";
   document.documentElement.appendChild(badgeEl);
   badgeEl.addEventListener("click", () => {
-    document.querySelectorAll("[data-slop-verdict]").forEach((el) => {
-      el.style.borderLeft = "";
-      el.removeAttribute("data-slop-verdict");
-      el.removeAttribute("title");
-    });
+    clearHighlights();
     badgeEl.textContent = "Slop Detector: highlights cleared";
     setTimeout(() => { badgeEl.remove(); badgeEl = null; }, 3000);
   });
@@ -110,11 +148,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ ok: true });
     } else {
       // Clear existing highlights and hide the badge.
-      document.querySelectorAll("[data-slop-verdict]").forEach((el) => {
-        el.style.borderLeft = "";
-        el.removeAttribute("data-slop-verdict");
-        el.removeAttribute("title");
-      });
+      clearHighlights();
       b.style.display = "none";
       sendResponse({ ok: true });
     }
@@ -155,7 +189,7 @@ async function scan() {
         checked++;
         passDone++;
         if (resp.verdict.includes("AI-generated")) flagged++;
-        highlight(el, resp.verdict);
+        highlight(el, resp.verdict, cfg.highlightStyle);
         // Per-pass progress: never shows checked > total.
         b.textContent = "Slop Detector: scanning " + passDone + "/" + todo.length + " ...";
       }

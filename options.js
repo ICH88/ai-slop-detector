@@ -4,7 +4,8 @@ const DEFAULTS = {
   model: "hf.co/distil-labs/ai-slop-detector_gguf:latest",
   autoScan: true,
   maxBlocks: 25,
-  minChars: 50
+  minChars: 50,
+  highlightStyle: "line"
 };
 
 // Normalize a base URL: strip trailing slashes and any accidental
@@ -51,6 +52,7 @@ function load() {
     document.getElementById("autoScan").checked = !!cfg.autoScan;
     document.getElementById("maxBlocks").value = cfg.maxBlocks;
     document.getElementById("minChars").value = cfg.minChars;
+    document.getElementById("highlightStyle").value = cfg.highlightStyle || "line";
   });
 }
 
@@ -61,7 +63,8 @@ function save() {
     model: document.getElementById("model").value.trim(),
     autoScan: document.getElementById("autoScan").checked,
     maxBlocks: Math.min(100, Math.max(1, Number(document.getElementById("maxBlocks").value) || 25)),
-    minChars: Math.min(1000, Math.max(10, Number(document.getElementById("minChars").value) || 50))
+    minChars: Math.min(1000, Math.max(10, Number(document.getElementById("minChars").value) || 50)),
+    highlightStyle: document.getElementById("highlightStyle").value
   };
   storageSet(cfg, () => {
     document.getElementById("status").textContent = "Saved.";
