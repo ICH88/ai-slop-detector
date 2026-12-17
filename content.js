@@ -104,12 +104,16 @@ const STYLES = {
       if (listPos === "static") list.style.position = "relative";
       const listRect = list.getBoundingClientRect();
       const liRect = el.getBoundingClientRect();
-      // Bullet x: the <li> box's left edge is where the marker renders.
+      // Position the icon by its RIGHT edge, anchored just left of the
+      // bullet. This way the icon's width doesn't matter — different
+      // fonts/sites render the glyph at different widths, but the right
+      // edge stays at a fixed distance from the bullet.
       const bulletOffset = Math.max(0, liRect.left - listRect.left);
-      // Icon x: place it clearly LEFT of the bullet with enough gap
-      // that the icon and bullet don't visually overlap. The bullet is
-      // ~10px wide; leave ~6px gap plus the icon's own width.
-      const iconX = bulletOffset - 24;
+      // Right edge of the icon sits a small gap left of the bullet.
+      // We use CSS `right` positioning relative to the list's right
+      // content edge instead: simpler to compute from the li's left.
+      // Icon right edge = bullet left - gap (6px).
+      const iconRight = bulletOffset - 6;
       // Icon y: align with the first line of the item's text. Find the
       // text's top via a range on the first text node.
       let iconY = 0;
@@ -119,9 +123,14 @@ const STYLES = {
         r.setEnd(el.firstChild, 1);
         iconY = r.getBoundingClientRect().top - listRect.top;
       }
-      // Clamp x so the icon never leaves the viewport.
-      const clampedX = Math.max(2 - (listRect.left - window.scrollX), iconX);
-      el.style.setProperty("--slop-x", String(Math.round(clampedX * 10) / 10));
+      // The ::before is positioned against the relative <ul>. Use
+      // `right` so the icon's right edge lands at iconRight from the
+      // list's left edge — i.e. right: (listWidth - iconRight).
+      const listWidth = listRect.width;
+      const rightOffset = listWidth - iconRight;
+      // Clamp so the icon never leaves the viewport on the left.
+      const clampedRight = Math.max(2, rightOffset);
+      el.style.setProperty("--slop-right", String(Math.round(clampedRight * 10) / 10));
       el.style.setProperty("--slop-y", String(Math.round(iconY * 10) / 10));
       // The icon is positioned relative to the LIST, so mark it.
       el.setAttribute("data-slop-icon-anchor", "list");
@@ -171,13 +180,14 @@ function ensureIconStyles() {
     "  content: '\u26A0';" + /* warning sign for AI */
     "  color: rgb(229,83,61);" +
     "}" +
-    // List items: icon anchored to the list, placed just left of the
-    // bullet and vertically aligned with the item's text, using the
-    // measured --slop-x / --slop-y custom properties. The ::before is
-    // attached to the <li> but positioned against the relative <ul>.
+    // List items: icon anchored to the list, positioned by its RIGHT
+    // edge (so glyph width doesn't matter across fonts/sites) and
+    // vertically aligned with the item's text. Uses --slop-right /
+    // --slop-y custom properties. The ::before is attached to the <li>
+    // but positioned against the relative <ul>.
     "[data-slop-icon-anchor]::before {" +
     "  position: absolute;" +
-    "  left: calc(1px * var(--slop-x, 0));" +
+    "  right: calc(1px * var(--slop-right, 0));" +
     "  top: calc(1px * var(--slop-y, 0));" +
     "  font-size: 0.85em;" +
     "  opacity: 0.8;" +
@@ -208,7 +218,7 @@ function clearHighlights() {
     el.style.borderRadius = "";
     el.removeAttribute("data-slop-icon");
     el.removeAttribute("data-slop-icon-anchor");
-    el.style.removeProperty("--slop-x");
+    el.style.removeProperty("--slop-right");
     el.style.removeProperty("--slop-y");
     // If we made the parent list relative for icon anchoring, undo it.
     const list = el.closest("ul, ol");
