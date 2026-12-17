@@ -99,27 +99,26 @@ const STYLES = {
       // is attached to the <li>; we anchor it to the relative <ul> and
       // set both x and y from measured geometry so it lands beside the
       // bullet, not above it. No DOM nodes are added; text never moves.
-      const list = el.closest("ul, ol") || el;
-      const listPos = window.getComputedStyle(list).position;
-      if (listPos === "static") list.style.position = "relative";
-      const listRect = list.getBoundingClientRect();
+      // Make the <li> itself the positioning context (position:relative)
+      // so the ::before icon is positioned relative to the <li>, not
+      // the <ul>. This is simpler and more reliable: the icon's left
+      // offset is directly from the <li>'s left edge, where the bullet
+      // renders. A negative left places the icon outside the li, to
+      // the left of the bullet.
+      const liPos = window.getComputedStyle(el).position;
+      if (liPos === "static") el.style.position = "relative";
       const liRect = el.getBoundingClientRect();
-      // The bullet glyph (::marker) renders inside the <li> box, at
-      // its left edge. We anchor the icon to the relative <ul> and
-      // place it using LEFT positioning at a negative offset relative
-      // to the <ul>'s left edge, so it sits OUTSIDE the list, to the
-      // left of the bullet. Using left (not right) avoids the glyph
-      // width problem entirely: the icon's left edge is fixed, and
-      // only its width varies — which doesn't affect the gap to the
-      // bullet as long as the icon is fully left of it.
-      const bulletOffset = Math.max(0, liRect.left - listRect.left);
-      // Icon left edge = bullet left - icon width - gap. Estimate the
-      // icon glyph width at ~12px (0.85em of ~14px base ≈ 12px) and
-      // leave an 8px gap so the icon clearly sits left of the bullet
-      // on any site/font. If the list is tight (small bulletOffset),
-      // the icon may end up at a negative offset relative to the list,
-      // which is fine — it just means it sits outside the list box.
-      const iconLeft = bulletOffset - 12 - 8; // -12px est width, -8px gap
+      // Measure the marker's actual rendered width — the bullet glyph
+      // occupies this much space at the li's left edge.
+      const markerW = parseFloat(getComputedStyle(el, "::marker").width) || 10;
+      // Icon right edge should be a clear gap left of the bullet glyph.
+      // Bullet glyph starts at li's left edge (0 in li-relative coords)
+      // and extends markerW to the right. Icon right edge = -gap.
+      const gap = 6; // clear space between icon and bullet glyph
+      // Icon left edge = -(markerW + gap + iconWidth). Estimate icon
+      // width at ~12px; even if off by a few px, the icon stays clear.
+      const iconWidth = 12;
+      const iconLeft = -(markerW + gap + iconWidth);
       // Icon y: align with the first line of the item's text. Find the
       // text's top via a range on the first text node.
       let iconY = 0;
@@ -127,14 +126,16 @@ const STYLES = {
         const r = document.createRange();
         r.setStart(el.firstChild, 0);
         r.setEnd(el.firstChild, 1);
-        iconY = r.getBoundingClientRect().top - listRect.top;
+        iconY = r.getBoundingClientRect().top - liRect.top;
       }
-      // Clamp so the icon never leaves the viewport on the left.
-      const clampedLeft = Math.max(2 - (listRect.left - window.scrollX), iconLeft);
-      el.style.setProperty("--slop-left", String(Math.round(clampedLeft * 10) / 10));
+      // No viewport clamping needed: the icon is just left of the li,
+      // and the li is already on-screen. If the li is at the very left
+      // edge of the viewport, the icon may clip slightly, but that's
+      // acceptable and rare.
+      el.style.setProperty("--slop-left", String(Math.round(iconLeft * 10) / 10));
       el.style.setProperty("--slop-y", String(Math.round(iconY * 10) / 10));
-      // The icon is positioned relative to the LIST, so mark it.
-      el.setAttribute("data-slop-icon-anchor", "list");
+      // The icon is positioned relative to the LI itself, so mark it.
+      el.setAttribute("data-slop-icon-anchor", "li");
     } else {
       // Non-list blocks: pseudo-element in the left margin. Only make
       // the element relative if it isn't already positioned.
@@ -181,11 +182,10 @@ function ensureIconStyles() {
     "  content: '\u26A0';" + /* warning sign for AI */
     "  color: rgb(229,83,61);" +
     "}" +
-    // List items: icon anchored to the list, positioned by its LEFT
-    // edge at a negative offset (outside the list, left of the bullet),
-    // and vertically aligned with the item's text. Uses --slop-left /
-    // --slop-y custom properties. The ::before is attached to the <li>
-    // but positioned against the relative <ul>.
+    // List items: icon anchored to the <li> itself (position:relative),
+    // positioned by its LEFT edge at a negative offset (outside the li,
+    // fully clear of the bullet glyph), and vertically aligned with the
+    // item's text. Uses --slop-left / --slop-y custom properties.
     "[data-slop-icon-anchor]::before {" +
     "  position: absolute;" +
     "  left: calc(1px * var(--slop-left, 0));" +
@@ -221,14 +221,8 @@ function clearHighlights() {
     el.removeAttribute("data-slop-icon-anchor");
     el.style.removeProperty("--slop-left");
     el.style.removeProperty("--slop-y");
-    // If we made the parent list relative for icon anchoring, undo it.
-    const list = el.closest("ul, ol");
-    if (list && list.style.position === "relative" && !list.getAttribute("data-slop-icon-anchor")) {
-      // Only reset if no other anchored item still needs it; simplest:
-      // leave position as-is if it was already relative, else clear.
-      const stillNeeded = list.querySelector("[data-slop-icon-anchor]");
-      if (!stillNeeded) list.style.position = "";
-    }
+    // If we made the <li> relative for icon anchoring, undo it.
+    if (el.style.position === "relative") el.style.position = "";
     el.removeAttribute("data-slop-verdict");
     el.removeAttribute("data-slop-style");
     el.removeAttribute("title");
