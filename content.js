@@ -74,7 +74,8 @@ const STYLES = {
     el.style.textDecoration = "underline";
     el.style.textDecorationColor = "rgba(" + rgb + ",0.9)";
     el.style.textDecorationStyle = "solid";
-    el.style.textDecorationThickness = "3px";
+    // Thin underline: 1px instead of 3px, less intrusive on the text.
+    el.style.textDecorationThickness = "1px";
   },
   background: (el, rgb) => {
     el.style.backgroundColor = "rgba(" + rgb + ",0.15)";
