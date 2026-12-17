@@ -8,8 +8,8 @@ const DEFAULTS = {
   apiKey: "",
   model: "hf.co/distil-labs/ai-slop-detector_gguf:latest",
   autoScan: true,
-  maxBlocks: 25,
-  minChars: 120
+  maxBlocks: 100,
+  minChars: 300
 };
 
 // Prompts modeled on the distil-labs model card so the server's chat
