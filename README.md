@@ -52,6 +52,39 @@ fine-tune (Gemma 3 270M), a small purpose-trained model that answers
 5. Click **Test connection** — it verifies your server and lists the models
    it exposes, so you can copy the exact model name.
 
+## What to enter in "Server base URL"
+
+The field takes the **address of your OpenAI-compatible server, including
+the port** — but *not* the full API path. The extension appends the right
+endpoint automatically (`/v1/chat/completions`, or `/chat/completions` if
+your URL ends in `/api` for Open WebUI).
+
+Copy-paste values for the common setups:
+
+| Server | Enter this | What the extension calls |
+|---|---|---|
+| **Ollama** | `http://localhost:11434` | `http://localhost:11434/v1/chat/completions` |
+| **Open WebUI** | `http://localhost:3001/api` | `http://localhost:3001/api/chat/completions` |
+| **vLLM** | `http://localhost:8000` | `http://localhost:8000/v1/chat/completions` |
+| **llama.cpp server** | `http://localhost:8080` | `http://localhost:8080/v1/chat/completions` |
+| **LM Studio** | `http://localhost:1234/v1` | `http://localhost:1234/v1/chat/completions` |
+| **Remote server** | `http://your-server:PORT` (or `https://…`) | same pattern with your host/port |
+
+Rules of thumb:
+
+- **Include the port.** `http://localhost` alone will fail; Ollama listens
+  on 11434, vLLM/llama.cpp typically on 8000/8080, LM Studio on 1234.
+- **Don't paste the full endpoint.** `http://localhost:8000/v1/chat/completions`
+  also works (the extension strips a trailing `/v1` or `/chat/completions`),
+  but the bare base is cleaner.
+- **Open WebUI is the exception:** its API lives under `/api`, so the base
+  URL must end with `/api` — that's what tells the extension to use the
+  Open WebUI endpoint style instead of the standard `/v1` one.
+- **Trailing slashes don't matter** — they're removed automatically.
+- Not sure? Enter your best guess and click **Test connection**. If it
+  fails, the error message shows the exact URL that was tried, so you can
+  adjust the port or path.
+
 ## Running the model
 
 ### Ollama
