@@ -228,9 +228,13 @@ function ensureBadge() {
   badgeEl.id = "slop-badge";
   badgeEl.style.cssText =
     "position:fixed;bottom:12px;right:12px;z-index:2147483647;" +
-    "background:#222;color:#eee;font:13px system-ui,sans-serif;" +
-    "padding:8px 14px;border-radius:20px;cursor:pointer;" +
-    "box-shadow:0 2px 8px rgba(0,0,0,.4);";
+    // Sit above full-screen videos (e.g. YouTube) without covering the
+    // player controls: keep it small and let it auto-hide while the
+    // video is in fullscreen (see the fullscreen observer below).
+    "background:#222;color:#eee;font:12px system-ui,sans-serif;" +
+    "padding:6px 12px;border-radius:16px;cursor:pointer;" +
+    "box-shadow:0 2px 8px rgba(0,0,0,.4);" +
+    "transition:opacity .2s;";
   badgeEl.title = "Click to clear highlights";
   document.documentElement.appendChild(badgeEl);
   badgeEl.addEventListener("click", () => {
@@ -370,3 +374,23 @@ getSettings().then((cfg) => {
     badgeEl.style.display = "none";
   }
 });
+
+// Fullscreen videos (e.g. YouTube): keep the badge out of the way.
+// While any element is in fullscreen, fade the badge out so it doesn't
+// cover player controls; bring it back when fullscreen ends.
+function setupFullscreenBadgeHandler() {
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const update = () => {
+    if (!badgeEl) return;
+    const inFs = !!fsEl();
+    badgeEl.style.opacity = inFs ? "0" : "1";
+    badgeEl.style.pointerEvents = inFs ? "none" : "auto";
+  };
+  document.addEventListener("fullscreenchange", update);
+  document.addEventListener("webkitfullscreenchange", update);
+  // Also catch the common case where a <video> goes fullscreen via
+  // its own container (some sites wrap the player in a fullscreen div).
+  const mo = new MutationObserver(() => update());
+  mo.observe(document.documentElement, { attributes: true, subtree: false });
+}
+setupFullscreenBadgeHandler();
