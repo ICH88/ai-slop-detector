@@ -8,8 +8,8 @@ const DEFAULTS = {
   apiKey: "",
   model: "hf.co/distil-labs/ai-slop-detector_gguf:latest",
   autoScan: true,
-  maxBlocks: 100,
-  minChars: 300
+  maxBlocks: 25,
+  minChars: 50
 };
 
 let checked = 0;

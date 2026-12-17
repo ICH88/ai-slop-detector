@@ -153,8 +153,8 @@ Use `http://localhost:8000` as the base URL.
 | Setting | Default | Notes |
 |---|---|---|
 | Auto-scan pages | on | Toggle via popup or Options |
-| Max blocks per pass | 100 | Long pages continue automatically |
-| Minimum paragraph length | 300 chars | Adjustable from 10–1000; below ~300 results get unreliable |
+| Max blocks per pass | 25 | Long pages continue automatically in follow-up passes |
+| Minimum paragraph length | 50 chars | Adjustable from 10–1000; tested reliable down to ~50 chars |
 
 ## AI usage disclosure
 

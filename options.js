@@ -3,8 +3,8 @@ const DEFAULTS = {
   apiKey: "",
   model: "hf.co/distil-labs/ai-slop-detector_gguf:latest",
   autoScan: true,
-  maxBlocks: 100,
-  minChars: 300
+  maxBlocks: 25,
+  minChars: 50
 };
 
 // Normalize a base URL: strip trailing slashes and any accidental
@@ -60,8 +60,8 @@ function save() {
     apiKey: document.getElementById("apiKey").value.trim(),
     model: document.getElementById("model").value.trim(),
     autoScan: document.getElementById("autoScan").checked,
-    maxBlocks: Math.min(100, Math.max(1, Number(document.getElementById("maxBlocks").value) || 100)),
-    minChars: Math.min(1000, Math.max(10, Number(document.getElementById("minChars").value) || 300))
+    maxBlocks: Math.min(100, Math.max(1, Number(document.getElementById("maxBlocks").value) || 25)),
+    minChars: Math.min(1000, Math.max(10, Number(document.getElementById("minChars").value) || 50))
   };
   storageSet(cfg, () => {
     document.getElementById("status").textContent = "Saved.";
