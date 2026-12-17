@@ -226,11 +226,14 @@ async function detect(text, cfg) {
   const headers = { "Content-Type": "application/json" };
   if (cfg.apiKey) headers["Authorization"] = "Bearer " + cfg.apiKey;
 
-  // Helper: send one chat completion request and extract the actual
-  // answer field. For reasoning models (Qwen etc.), `content` is the
-  // real answer; `reasoning_content`/`thinking` is the internal
-  // scratchpad and is deliberately NOT used (parsing it gives wrong
-  // verdicts). Falls back to choices[0].text for legacy APIs.
+  // Helper: send one chat completion request and extract the model's
+  // answer. Thinking is LEFT ENABLED: for compact reasoning models
+  // (e.g. Qwen 35B) the internal reasoning is what makes the
+  // classification accurate — disabling it makes the model too weak.
+  // max_tokens is set high so the thinking trace AND the final answer
+  // both fit. Extraction prefers `content` (the visible answer); if a
+  // server put everything into `reasoning_content` (answer never
+  // reached `content`), we scan the thinking for a final label.
   async function ask(userContent, extra) {
     const resp = await fetch(url, {
       method: "POST",
@@ -241,25 +244,10 @@ async function detect(text, cfg) {
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: userContent }
         ],
-        // --- Disable "thinking" — ALL known switches at once ---
-        // Different servers/runtimes read different parameters; sending
-        // all of them is harmless because unrecognized fields are
-        // ignored. This maximizes the chance the model answers directly
-        // instead of spending all tokens on an internal reasoning trace.
-        //
-        // 1. Qwen chat template / llama.cpp / Open WebUI / vLLM:
-        chat_template_kwargs: {
-          enable_thinking: false,
-          thinking: false
-        },
-        // 2. Some direct APIs read a top-level flag:
-        enable_thinking: false,
-        // 3. OpenAI-style reasoning effort control:
-        reasoning_effort: "none",
-        // 4. Anthropic-style / some proxies:
-        thinking: { type: "disabled" },
-        // --- end thinking switches ---
-        max_tokens: 200,
+        // Thinking enabled (default for reasoning models). High token
+        // budget so a long reasoning trace plus the final label both
+        // fit without truncation.
+        max_tokens: 2000,
         temperature: 0,
         ...extra
       })
@@ -272,18 +260,24 @@ async function detect(text, cfg) {
     console.log("[slop-detector] raw response:", JSON.stringify(data).slice(0, 500));
     const choice = data.choices?.[0];
     const msg = choice?.message || {};
-    return msg.content || choice?.text || "";
+    // Prefer the visible answer in `content`. Fall back to the legacy
+    // `choices[0].text` field for older completion APIs.
+    let raw = msg.content || choice?.text || "";
+    // If `content` is empty (server streamed the answer into the
+    // reasoning field, or the answer is buried in the trace), scan the
+    // thinking text for the LAST classification label. The model's
+    // conclusion is at the end of its reasoning, so we take the last
+    // occurrence of any of the three labels.
+    if (!raw.trim()) {
+      const think = msg.reasoning_content || msg.thinking || "";
+      const labels = [...think.matchAll(/(ai_generated|human_written|undetermined)/gi)];
+      if (labels.length) raw = labels[labels.length - 1][0];
+    }
+    return raw;
   }
 
-  // First attempt: prompt with all thinking-disable switches set.
+  // Single attempt: thinking enabled, generous token budget.
   let raw = await ask(buildUserPrompt(truncate(text)));
-  // Safety net: if the server ignored every parameter switch and the
-  // model still spent all tokens on reasoning (empty content), retry
-  // once with the prompt-level /no_think suffix — a Qwen switch that
-  // works at the text level, independent of API parameters.
-  if (!raw.trim()) {
-    raw = await ask(buildUserPrompt(truncate(text)) + "\n/no_think");
-  }
   // Return both the parsed verdict AND the raw model response so the
   // content script can show the actual answer in tooltips.
   return { verdict: formatVerdict(raw), raw };
