@@ -83,26 +83,40 @@ const STYLES = {
     el.style.outline = "2px solid rgba(" + rgb + ",0.8)";
     el.style.borderRadius = "3px";
   },
-  // Least intrusive: a tiny marker icon. For list items, a small span
-  // is inserted before the text (inside the item, so it can never go
-  // off-screen and never moves the text). For other blocks, the icon
-  // is a CSS ::before pseudo-element positioned to the left.
+  // Least intrusive: a tiny marker icon rendered as an absolutely
+  // positioned ::before pseudo-element — the text itself is NEVER
+  // touched, moved, or wrapped. For list items the icon is anchored
+  // to the parent <ul>/<ol> (which is position:relative) and placed
+  // just left of the bullet, measured from the list's own geometry.
   icon: (el, rgb, ai) => {
     ensureIconStyles();
     el.setAttribute("data-slop-icon", rgb);
     const tag = el.tagName.toLowerCase();
     const isList = tag === "li" || el.closest("ul, ol");
     if (isList) {
-      // Insert a real icon span as the first child — flows naturally
-      // with the text, no positioning tricks, always visible.
-      if (!el.querySelector(".slop-icon")) {
-        const span = document.createElement("span");
-        span.className = "slop-icon";
-        span.setAttribute("aria-hidden", "true");
-        span.textContent = ai ? "\u26A0" : "\u2713"; // warning / check
-        span.style.color = ai ? "rgb(229,83,61)" : "rgb(61,165,74)";
-        el.insertBefore(span, el.firstChild);
-      }
+      // Anchor to the list so the icon can sit outside the whole list
+      // box without moving anything. The list gets position:relative
+      // only if it isn't already positioned (no layout impact).
+      const list = el.closest("ul, ol") || el;
+      const listPos = window.getComputedStyle(list).position;
+      if (listPos === "static") list.style.position = "relative";
+      // Place the icon just OUTSIDE the list, to the left of the
+      // bullet. The ::before is attached to the <li> but absolutely
+      // positioned against the relative <ul>, so x is relative to the
+      // list's left edge. The bullet sits at (li.left - list.left);
+      // put the icon a bit further left of that.
+      const listRect = list.getBoundingClientRect();
+      const liRect = el.getBoundingClientRect();
+      const bulletOffset = Math.max(0, liRect.left - listRect.left);
+      // Icon width (~11px) + gap (~5px); place just left of the bullet.
+      const iconX = bulletOffset - 16;
+      // Clamp so the icon never goes off the left edge of the viewport.
+      const clamped = Math.max(2 - (listRect.left - window.scrollX), iconX);
+      // The ::before is attached to the <li>, but absolutely positioned
+      // against the relative <ul>. Set the x on the li via custom prop.
+      el.style.setProperty("--slop-x", String(Math.round(clamped * 10) / 10));
+      // The icon is positioned relative to the LIST, so mark it.
+      el.setAttribute("data-slop-icon-anchor", "list");
     } else {
       // Non-list blocks: pseudo-element in the left margin. Only make
       // the element relative if it isn't already positioned.
@@ -134,26 +148,41 @@ function ensureIconStyles() {
   // error-prone in generated strings).
   st.textContent =
     // Non-list blocks: pseudo-element icon in the left margin.
-    "[data-slop-icon]:not(:has(.slop-icon))::before {" +
+    "[data-slop-icon]:not([data-slop-icon-anchor])::before {" +
     "  position: absolute;" +
     "  left: -1.2em;" +
     "  font-size: 0.85em;" +
     "  opacity: 0.8;" +
     "  pointer-events: none;" +
     "}" +
-    "[data-slop-icon]:not(:has(.slop-icon))::before {" +
+    "[data-slop-icon]:not([data-slop-icon-anchor])::before {" +
     "  content: '\u2713';" + /* default: check (human) */
     "  color: rgb(61,165,74);" +
     "}" +
-    "[data-slop-icon='229,83,61']:not(:has(.slop-icon))::before {" +
+    "[data-slop-icon='229,83,61']:not([data-slop-icon-anchor])::before {" +
     "  content: '\u26A0';" + /* warning sign for AI */
     "  color: rgb(229,83,61);" +
     "}" +
-    // List items: the inserted span carries the icon inline.
-    "#slop-icon-styles .slop-icon {" +
+    // List items: icon anchored to the list, placed just left of the
+    // bullet using the measured --slop-x custom property. The ::before
+    // is attached to the <li> but positioned against the relative list.
+    // NOTE: an absolutely positioned ::before on the li is positioned
+    // relative to the nearest positioned ancestor — the <ul> we made
+    // relative — so --slop-x is measured from the list's left edge.
+    "[data-slop-icon-anchor]::before {" +
+    "  position: absolute;" +
+    "  left: calc(1px * var(--slop-x, 0));" +
     "  font-size: 0.85em;" +
-    "  margin-right: 0.5em;" +
-    "  opacity: 0.85;" +
+    "  opacity: 0.8;" +
+    "  pointer-events: none;" +
+    "}" +
+    "[data-slop-icon-anchor]::before {" +
+    "  content: '\u2713';" + /* default: check (human) */
+    "  color: rgb(61,165,74);" +
+    "}" +
+    "[data-slop-icon-anchor='229,83,61']::before {" +
+    "  content: '\u26A0';" + /* warning sign for AI */
+    "  color: rgb(229,83,61);" +
     "}";
   document.documentElement.appendChild(st);
 }
@@ -170,10 +199,17 @@ function clearHighlights() {
     el.style.backgroundColor = "";
     el.style.outline = "";
     el.style.borderRadius = "";
-    // Remove any inserted icon span (list items).
-    const span = el.querySelector(".slop-icon");
-    if (span) span.remove();
     el.removeAttribute("data-slop-icon");
+    el.removeAttribute("data-slop-icon-anchor");
+    el.style.removeProperty("--slop-x");
+    // If we made the parent list relative for icon anchoring, undo it.
+    const list = el.closest("ul, ol");
+    if (list && list.style.position === "relative" && !list.getAttribute("data-slop-icon-anchor")) {
+      // Only reset if no other anchored item still needs it; simplest:
+      // leave position as-is if it was already relative, else clear.
+      const stillNeeded = list.querySelector("[data-slop-icon-anchor]");
+      if (!stillNeeded) list.style.position = "";
+    }
     el.removeAttribute("data-slop-verdict");
     el.removeAttribute("data-slop-style");
     el.removeAttribute("title");
