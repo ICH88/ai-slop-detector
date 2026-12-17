@@ -60,12 +60,16 @@ async function getSettings() {
 
 function formatVerdict(raw) {
   const v = raw.trim().toLowerCase();
-  // The GGUF fine-tune answers with a single label: "ai" or "human".
-  // Match those, plus the longer labels the HF build may emit.
-  if (/\bai\b/.test(v) || v.includes("ai_generated") || v.includes("ai generated")) {
+  // The GGUF fine-tune answers with "ai_generated" or "human_written".
+  // The \b word-boundary regex does NOT match inside "human_written"
+  // (underscore is a word character, so \bhuman\b fails). Check for
+  // the full labels explicitly, plus the short forms.
+  if (v.includes("ai_generated") || v.includes("ai generated") || /\bai\b/.test(v)) {
     return "🤖 Likely AI-generated";
   }
-  if (/\bhuman\b/.test(v)) return "🧑 Likely human-written";
+  if (v.includes("human_written") || v.includes("human written") || /\bhuman\b/.test(v)) {
+    return "🧑 Likely human-written";
+  }
   return "❓ Unclear";
 }
 
