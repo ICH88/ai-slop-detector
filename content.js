@@ -140,6 +140,7 @@ async function scan() {
 
   const b = ensureBadge();
   b.textContent = "Slop Detector: scanning 0/" + todo.length + " ...";
+  let passDone = 0; // progress within THIS pass only
 
   for (const { el, text } of todo) {
     // Same normalization as collectBlocks, so follow-up passes can
@@ -152,9 +153,11 @@ async function scan() {
       const resp = await chrome.runtime.sendMessage({ type: "detect", text });
       if (resp && resp.ok) {
         checked++;
+        passDone++;
         if (resp.verdict.includes("AI-generated")) flagged++;
         highlight(el, resp.verdict);
-        b.textContent = "Slop Detector: scanning " + checked + "/" + todo.length + " ...";
+        // Per-pass progress: never shows checked > total.
+        b.textContent = "Slop Detector: scanning " + passDone + "/" + todo.length + " ...";
       }
     } catch (e) {
       // "Extension context invalidated" = extension was reloaded while
