@@ -232,7 +232,11 @@ async function detect(text, cfg) {
         { role: "system", content: SYSTEM_PROMPT },
         { role: "user", content: buildUserPrompt(truncate(text)) }
       ],
-      max_tokens: 3,
+      // max_tokens: 3 was fine for the binary slop-detector model
+      // ("ai" / "human"), but general-purpose models like Qwen need
+      // room to produce a label or short explanation. 20 tokens is
+      // still tiny but enough for any realistic single-label answer.
+      max_tokens: 20,
       temperature: 0
     })
   });
@@ -244,7 +248,9 @@ async function detect(text, cfg) {
 
   const data = await resp.json();
   const raw = data.choices?.[0]?.message?.content ?? "";
-  return formatVerdict(raw);
+  // Return both the parsed verdict AND the raw model response so the
+  // content script can show the actual answer in tooltips.
+  return { verdict: formatVerdict(raw), raw };
 }
 
 // Show a result page in a new tab — always works, no page permissions needed.
@@ -293,7 +299,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg && msg.type === "detect") {
     getSettings().then((cfg) => {
       detect(msg.text, cfg)
-        .then((verdict) => sendResponse({ ok: true, verdict }))
+        .then((result) => sendResponse({ ok: true, verdict: result.verdict, raw: result.raw }))
         .catch((e) => sendResponse({ ok: false, error: String(e) }));
     });
     return true; // async response
@@ -322,7 +328,10 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const cfg = await getSettings();
   let result;
   try {
-    result = await detect(text, cfg);
+    const r = await detect(text, cfg);
+    // Show the verdict plus the raw model response so the user can
+    // see exactly what the model said (useful for debugging).
+    result = r.verdict + "\n\nModel said: " + r.raw;
   } catch (e) {
     result = "⚠️ " + e.message +
       "\n\nCheck the extension settings — server URL, API key, model name.";

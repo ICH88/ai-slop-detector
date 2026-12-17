@@ -147,7 +147,7 @@ const STYLES = {
   }
 };
 
-function highlight(el, verdict, style, aiOnly) {
+function highlight(el, verdict, style, aiOnly, raw) {
   const ai = verdict.includes("AI");
   const unclear = verdict.includes("Unclear") || verdict.includes("❓");
   // "AI only" mode: skip highlighting human-written blocks entirely.
@@ -159,11 +159,15 @@ function highlight(el, verdict, style, aiOnly) {
   apply(el, rgb, ai);
   el.setAttribute("data-slop-verdict", verdict.split("\n")[0]);
   el.setAttribute("data-slop-style", style || "line");
-  el.title = ai
+  // Tooltip shows the verdict AND the model's raw response, so the
+  // user can see exactly what the model said (useful for debugging
+  // unexpected verdicts from different models).
+  const base = ai
     ? "Flagged: likely AI-generated"
     : unclear
       ? "Unclear: model could not determine"
       : "Checked: likely human";
+  el.title = raw ? base + "\n\nModel said: " + raw : base;
 }
 
 // Inject the stylesheet that renders the margin-icon style. Added once,
@@ -348,7 +352,7 @@ async function scan() {
         passDone++;
         if (resp.verdict.includes("AI-generated")) flagged++;
         else if (resp.verdict.includes("Unclear")) unclear++;
-        highlight(el, resp.verdict, cfg.highlightStyle, cfg.aiOnly);
+        highlight(el, resp.verdict, cfg.highlightStyle, cfg.aiOnly, resp.raw);
         // Per-pass progress: never shows checked > total.
         b.textContent = "Slop Detector: scanning " + passDone + "/" + todo.length + " ...";
       }
