@@ -83,24 +83,39 @@ const STYLES = {
     el.style.outline = "2px solid rgba(" + rgb + ",0.8)";
     el.style.borderRadius = "3px";
   },
-  // Least intrusive: a tiny marker icon in the margin, no styling of
-  // the text itself. Uses a data attribute + CSS ::before pseudo-element
-  // so no extra DOM nodes are inserted into the page. List items get
-  // extra left padding so the icon lands beside the bullet, not on it.
+  // Least intrusive: a tiny marker icon placed OUTSIDE the element,
+  // to the left of its content. Text is never moved or restyled.
+  // Uses a data attribute + CSS ::before pseudo-element so no extra
+  // DOM nodes are inserted into the page.
   icon: (el, rgb, ai) => {
     ensureIconStyles();
     el.setAttribute("data-slop-icon", rgb);
     // Icons need a positioning context; make the element relative only
-    // if it isn't already positioned (safe, non-destructive).
+    // if it isn't already positioned (safe, non-destructive, doesn't
+    // move the text).
     const pos = window.getComputedStyle(el).position;
     if (pos === "static") el.style.position = "relative";
-    // Bullet/list items: shift the icon further left so it doesn't
-    // overlap the bullet marker.
+    // List items: the bullet marker sits to the left of the content,
+    // so the icon needs to clear it. Measure how far the bullet
+    // extends and place the icon just outside that — without moving
+    // any text.
     const tag = el.tagName.toLowerCase();
     const isList = tag === "li" || el.closest("ul, ol");
     if (isList) {
-      el.style.paddingLeft = "1.6em";
-      el.setAttribute("data-slop-list", "1");
+      // The ::marker pseudo-element carries the bullet; its width plus
+      // the element's left padding/border tells us where content starts.
+      // The icon is positioned relative to the element's padding box,
+      // so the offset from the content box is marker + border + padding.
+      const cs = window.getComputedStyle(el);
+      const markerW = getComputedStyle(el, "::marker").width;
+      // Parse lengths in px; fall back to a safe default.
+      const markerPx = parseFloat(markerW) || 0;
+      const pad = parseFloat(cs.paddingLeft) || 0;
+      const border = parseFloat(cs.borderLeftWidth) || 0;
+      const offset = markerPx + pad + border + 14; // +14px icon width + gap
+      el.setAttribute("data-slop-icon-offset", String(Math.round(offset * 10) / 10));
+      // The ::before rule reads this custom property for its offset.
+      el.style.setProperty("--slop-offset", String(Math.round(offset * 10) / 10));
     }
   }
 };
@@ -128,14 +143,18 @@ function ensureIconStyles() {
   st.textContent =
     "[data-slop-icon]::before {" +
     "  position: absolute;" +
-    "  margin-left: -1.4em;" +
+    // Place the icon outside the element's content box, to the left.
+    "  left: -1.2em;" +
     "  font-size: 0.85em;" +
     "  opacity: 0.8;" +
     "  pointer-events: none;" +
     "}" +
-    // List items: push the icon further out so it clears the bullet.
-    "[data-slop-icon][data-slop-list]::before {" +
-    "  margin-left: -2.6em;" +
+    // List items: the JS sets data-slop-icon-offset (px) to clear the
+    // bullet marker; the icon lands just outside it without moving text.
+    // The offset is read from the attribute via a CSS custom property
+    // set inline on the element (see icon() below).
+    "[data-slop-icon][data-slop-icon-offset]::before {" +
+    "  left: calc(-1px * var(--slop-offset, 0));" +
     "}" +
     "[data-slop-icon='61,165,74']::before {" +
     "  content: '\u2713';" + /* check mark for human */
@@ -160,9 +179,9 @@ function clearHighlights() {
     el.style.backgroundColor = "";
     el.style.outline = "";
     el.style.borderRadius = "";
-    el.style.paddingLeft = "";
     el.removeAttribute("data-slop-icon");
-    el.removeAttribute("data-slop-list");
+    el.removeAttribute("data-slop-icon-offset");
+    el.style.removeProperty("--slop-offset");
     el.removeAttribute("data-slop-verdict");
     el.removeAttribute("data-slop-style");
     el.removeAttribute("title");
