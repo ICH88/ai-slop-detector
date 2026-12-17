@@ -103,6 +103,16 @@ Use `http://localhost:8000` as the base URL.
 | Max blocks per pass | 100 | Long pages continue automatically |
 | Minimum paragraph length | 300 chars | Below this, results get unreliable |
 
+## AI usage disclosure
+
+This project and its documentation were developed with the assistance of
+AI (a large language model). The detection model itself —
+[`distil-labs/ai-slop-detector-gguf`](https://huggingface.co/distil-labs/ai-slop-detector-gguf)
+— is also a machine-learning model, fine-tuned by Distil Labs from
+Gemma 3. In other words: an AI is being used to detect text that AI may
+have written. This is disclosed transparently so users understand exactly
+what they are running.
+
 ## Honesty notes
 
 - No detector can *prove* authorship. Treat results as "worth a closer
