@@ -106,8 +106,10 @@ const STYLES = {
       const liRect = el.getBoundingClientRect();
       // Bullet x: the <li> box's left edge is where the marker renders.
       const bulletOffset = Math.max(0, liRect.left - listRect.left);
-      // Icon x: a bit further left of the bullet (icon width + gap).
-      const iconX = bulletOffset - 16;
+      // Icon x: place it clearly LEFT of the bullet with enough gap
+      // that the icon and bullet don't visually overlap. The bullet is
+      // ~10px wide; leave ~6px gap plus the icon's own width.
+      const iconX = bulletOffset - 24;
       // Icon y: align with the first line of the item's text. Find the
       // text's top via a range on the first text node.
       let iconY = 0;
