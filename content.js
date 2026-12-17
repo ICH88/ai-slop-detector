@@ -287,13 +287,13 @@ function ensureBadge() {
 
 function updateBadge() {
   const b = ensureBadge();
-  // Build the badge text: checked count, flagged count, and (if any)
-  // unclear count so the user knows some blocks couldn't be classified.
-  let text = "Slop Detector: " + checked + " checked";
-  if (flagged > 0) text += ", " + flagged + " flagged \u2757";
-  else if (checked > 0) text += ", 0 flagged \u2714";
-  if (unclear > 0) text += ", " + unclear + " unclear \u25CF";
-  b.textContent = text;
+  // Only show AI-flagged items in the badge — the user cares about
+  // what's flagged as AI, not the full scan statistics.
+  if (flagged > 0) {
+    b.textContent = "Slop Detector: " + flagged + " AI flagged \u2757";
+  } else if (checked > 0) {
+    b.textContent = "Slop Detector: " + checked + " checked, 0 flagged \u2714";
+  }
 }
 
 // Toolbar popup toggle: apply immediately and update the page badge.
